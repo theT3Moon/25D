@@ -10,7 +10,7 @@ const AUTOSAVE_KEY = 'm25d.scene.autosave.v2'; // v2 : scène à terrain (les sa
 const FILE_PLUGINS = [
   '../plugins/patrol.js', '../plugins/dialogue.js', '../plugins/narrative.js', '../plugins/terrain.js',
   '../plugins/locomotion.js', '../plugins/world-events.js', '../plugins/rpg.js', '../plugins/studio.js',
-  '../plugins/guide.js', '../plugins/postfx-crt.js',
+  '../plugins/guide.js', '../plugins/touch.js', '../plugins/postfx-crt.js',
 ];
 
 const T = TILES;

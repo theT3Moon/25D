@@ -1007,6 +1007,19 @@ export class Editor {
     let orbit = null;
     let pan = null;
     let press = null;
+    // Tactile : 1 doigt = sélection / déplacement (Edit) ou orbite (Play) ; 2 doigts = orbite + pincement (zoom) ;
+    // 3 doigts = translation. Un geste multi-doigts verrouille l'interaction jusqu'au relâchement de tous les doigts.
+    const touches = new Map();
+    let gesture = null;
+    let lastTap = null;
+    const touchFrame = () => {
+      let cx = 0, cy = 0;
+      for (const t of touches.values()) { cx += t.x; cy += t.y; }
+      cx /= touches.size; cy /= touches.size;
+      let d = 0;
+      for (const t of touches.values()) d += Math.hypot(t.x - cx, t.y - cy);
+      return { cx, cy, d: d / touches.size, n: touches.size };
+    };
 
     canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
     canvas.addEventListener('wheel', (ev) => {
@@ -1017,6 +1030,25 @@ export class Editor {
     canvas.addEventListener('pointerdown', (ev) => {
       canvas.focus({ preventScroll: true });
       canvas.setPointerCapture(ev.pointerId);
+      if (ev.pointerType === 'touch') {
+        touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+        if (touches.size >= 2) {
+          endInteraction(ev, false); // annule la sélection / le glisser du premier doigt
+          gesture = touchFrame();
+          return;
+        }
+        if (gesture) return;
+        if (e.mode !== 'edit') { orbit = { x: ev.clientX, y: ev.clientY }; return; }
+        // Double-tap = cadrer (équivalent du double-clic, non émis de façon fiable par iOS).
+        const now = performance.now();
+        if (lastTap && now - lastTap.t < 320 && Math.hypot(ev.clientX - lastTap.x, ev.clientY - lastTap.y) < 24) {
+          lastTap = null;
+          const hit = e.pick(ev.clientX, ev.clientY);
+          if (hit) { e.select(hit); this._focusSelection(); }
+          return;
+        }
+        lastTap = { t: now, x: ev.clientX, y: ev.clientY };
+      }
       if (ev.button === 2) { orbit = { x: ev.clientX, y: ev.clientY }; return; }
       if (ev.button === 1) { ev.preventDefault(); pan = { x: ev.clientX, y: ev.clientY }; return; }
       if (ev.button !== 0 || e.mode !== 'edit') return;
@@ -1026,11 +1058,32 @@ export class Editor {
         return;
       }
       const hit = e.pick(ev.clientX, ev.clientY);
-      press = { x: ev.clientX, y: ev.clientY, hit, wasSelected: hit && hit === e.selection };
-      if (!press.wasSelected) e.select(hit);
+      press = { x: ev.clientX, y: ev.clientY, hit, wasSelected: hit && hit === e.selection, touch: ev.pointerType === 'touch' };
+      // Tactile : sélection au relâchement (un 2e doigt peut encore transformer l'appui en geste de caméra).
+      if (!press.wasSelected && !press.touch) e.select(hit);
     });
 
     canvas.addEventListener('pointermove', (ev) => {
+      if (ev.pointerType === 'touch' && touches.has(ev.pointerId)) {
+        const t = touches.get(ev.pointerId);
+        t.x = ev.clientX; t.y = ev.clientY;
+        if (gesture && touches.size >= 2) {
+          const g = touchFrame();
+          const dx = g.cx - gesture.cx, dy = g.cy - gesture.cy;
+          if (g.n === gesture.n) {
+            if (g.n === 2) {
+              e.camera.orbit(dx, dy);
+              if (gesture.d > 4 && g.d > 4) e.camera.zoom(Math.log(gesture.d / g.d) / 0.0012);
+            } else {
+              const k = e.camera.distance * 0.0025;
+              e.camera.pan(-dx * k, dy * k);
+            }
+          }
+          gesture = g;
+          return;
+        }
+        if (gesture) return;
+      }
       if (orbit) {
         e.camera.orbit(ev.clientX - orbit.x, ev.clientY - orbit.y);
         orbit.x = ev.clientX; orbit.y = ev.clientY;
@@ -1053,8 +1106,9 @@ export class Editor {
       if (this._drag) this._updateDrag(ev);
     });
 
-    const release = (ev) => {
-      if (canvas.hasPointerCapture(ev.pointerId)) canvas.releasePointerCapture(ev.pointerId);
+    // Termine l'interaction mono-pointeur en cours (outil, glisser, orbite, pan). Appelée aussi quand un 2e doigt arrive.
+    const endInteraction = (ev, releaseCapture) => {
+      if (releaseCapture && canvas.hasPointerCapture(ev.pointerId)) canvas.releasePointerCapture(ev.pointerId);
       if (this._toolPointer) {
         this._toolPointer = false;
         if (this.viewportTool && this.viewportTool.up) {
@@ -1067,6 +1121,20 @@ export class Editor {
         e.notifyChanged(ent);
       }
       orbit = null; pan = null; press = null;
+    };
+    const release = (ev) => {
+      if (ev.pointerType === 'touch') {
+        touches.delete(ev.pointerId);
+        if (!gesture && ev.type === 'pointerup' && press && press.touch && !press.wasSelected && !this._drag
+          && Math.hypot(ev.clientX - press.x, ev.clientY - press.y) < DRAG_THRESHOLD * 3) e.select(press.hit);
+        if (gesture) {
+          if (canvas.hasPointerCapture(ev.pointerId)) canvas.releasePointerCapture(ev.pointerId);
+          if (touches.size >= 2) gesture = touchFrame();
+          else if (touches.size === 0) gesture = null;
+          return; // 1 doigt restant après un geste : ignoré jusqu'au relâchement complet
+        }
+      }
+      endInteraction(ev, true);
     };
     canvas.addEventListener('pointerup', release);
     canvas.addEventListener('pointercancel', release);

@@ -44,6 +44,8 @@ export class Input {
     this.shift = false;
     this.alt = false;
     this.enabled = true;
+    /** Manche analogique virtuel (tactile, manette) : x = droite, y = avant, norme ≤ 1. */
+    this.stick = { x: 0, y: 0 };
     this._onKeyDown = (e) => {
       this.ctrl = e.ctrlKey || e.metaKey; this.shift = e.shiftKey; this.alt = e.altKey;
       if (isTypingTarget(e.target)) return;
@@ -60,6 +62,7 @@ export class Input {
     this._onBlur = () => {
       this.down.clear(); this.pressed.clear(); this.consumed.clear();
       this.ctrl = this.shift = this.alt = false;
+      this.stick.x = this.stick.y = 0;
     };
     target.addEventListener('keydown', this._onKeyDown);
     target.addEventListener('keyup', this._onKeyUp);
@@ -71,6 +74,36 @@ export class Input {
   /** Marque la touche comme utilisée jusqu'à son relâchement (priorité d'interaction). */
   consume(code) { this.consumed.add(code); this.pressed.delete(code); }
   axis(neg, pos) { return (this.isDown(pos) ? 1 : 0) - (this.isDown(neg) ? 1 : 0); }
+  /**
+   * Touche virtuelle (bouton tactile) : même sémantique qu'un keydown / keyup physique,
+   * donc tous les plugins qui lisent isDown / wasPressed / wasReleased fonctionnent sans changement.
+   */
+  virtualDown(code) {
+    if (!this.down.has(code)) this.pressed.add(code);
+    this.down.add(code);
+  }
+  virtualUp(code) {
+    if (!this.down.has(code)) return;
+    this.down.delete(code);
+    this.consumed.delete(code);
+    this.released.add(code);
+  }
+  /** Fixe le manche analogique ; la norme est bornée à 1. */
+  setStick(x, y) {
+    const l = Math.hypot(x, y);
+    const k = l > 1 ? 1 / l : 1;
+    this.stick.x = x * k; this.stick.y = y * k;
+  }
+  /** Intention de déplacement [droite, avant] : clavier + manche, norme ≤ 1 (analogique conservé). */
+  moveIntent(out = [0, 0]) {
+    if (!this.enabled) { out[0] = out[1] = 0; return out; }
+    let x = this.axis('KeyA', 'KeyD') + this.axis('ArrowLeft', 'ArrowRight') + this.stick.x;
+    let y = this.axis('KeyS', 'KeyW') + this.axis('ArrowDown', 'ArrowUp') + this.stick.y;
+    const l = Math.hypot(x, y);
+    if (l > 1) { x /= l; y /= l; }
+    out[0] = x; out[1] = y;
+    return out;
+  }
   endFrame() { this.pressed.clear(); this.released.clear(); }
 }
 
@@ -205,6 +238,7 @@ export const CORE_PLUGIN = {
         const { input, camera, signals } = ctx;
         let locks = 0;
         let buffer = 0;
+        const intent = [0, 0];
         ctx.on('player:lock', () => { locks++; });
         ctx.on('player:unlock', () => { locks = Math.max(0, locks - 1); });
         ctx.on('engine:mode', () => { locks = 0; });
@@ -215,8 +249,9 @@ export const CORE_PLUGIN = {
             if (!body) return;
             let ix = 0, iz = 0;
             if (locks === 0) {
-              ix = input.axis('KeyA', 'KeyD') + input.axis('ArrowLeft', 'ArrowRight');
-              iz = input.axis('KeyS', 'KeyW') + input.axis('ArrowDown', 'ArrowUp');
+              input.moveIntent(intent);
+              ix = intent[0];
+              iz = intent[1];
             }
             const f = camera.forwardXZ, r = camera.rightXZ;
             let wx = r[0] * ix + f[0] * iz, wz = r[2] * ix + f[2] * iz;

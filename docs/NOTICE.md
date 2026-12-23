@@ -63,6 +63,25 @@ Le code généré passe une analyse statique (pas de réseau, pas de stockage, p
 
 Nager et grimper sont automatiques : tomber dans l’eau fait nager, pousser contre une paroi plus haute qu’une marche fait grimper.
 
+### Écran tactile (tablette, téléphone)
+
+Les commandes tactiles s’affichent automatiquement en Play sur un écran tactile (plugin touch).
+
+| Geste / bouton | Action |
+|---|---|
+| Pouce sur la moitié gauche de la vue | Manche analogique : il apparaît sous le pouce ; plus on l’éloigne, plus on va vite |
+| Glisser un doigt sur la moitié droite | Orbiter la caméra |
+| Pincer à deux doigts | Zoom |
+| ▲ Saut | Sauter (maintenir = saut plus haut) ; dans l’eau : bondir hors de l’eau |
+| … Parler | Parler / faire défiler le dialogue (actif seulement près d’un PNJ) |
+| ⛏ Récolter | Récolter, miner (équivalent de X) |
+| ⚔ Attaque | Attaquer (équivalent de G) |
+| Atelier, Compét. | Atelier (C) et compétences (K) ; dans l’atelier, toucher une recette la fabrique |
+| ⟲ ⟳ | Rotation de la caméra par crans de 45° |
+| ⤢ | Plein cadre : masque le panneau de l’éditeur pendant le jeu |
+
+En Edit, au doigt : toucher = sélectionner (au relâchement), toucher puis glisser une entité déjà sélectionnée = la déplacer, double-toucher = cadrer, deux doigts = orbite + zoom, trois doigts = translation.
+
 ### Mode Edit (éditeur)
 
 | Geste | Action |
@@ -109,7 +128,7 @@ Liste des plugins chargés et de leurs réglages, activation/désactivation, rec
 | Terrain | terrain | Pinceaux de sculpture, niveau d’eau, générateurs |
 | Monde | world-events | Séisme, éruption, réglages |
 | Studio | studio | Cycles d’animation, archétypes |
-| Guide | guide | Tutoriel interactif et cette notice |
+| Guide | guide | Tutoriel interactif et cette notice (sur écran tactile, toucher le titre de la carte déplie l’étape) |
 
 ## 4. Tutoriel pas à pas
 
@@ -247,6 +266,10 @@ Tout est sauvegardé dans la scène (`ext.studio`), y compris les pixels retouch
 
 Onglet **Guide** : tutoriel interactif (progression conservée, bouton « Recommencer ») et cette notice avec sommaire et recherche. Réglage : afficher ou non la carte du tutoriel dans la vue.
 
+### touch
+
+Commandes tactiles du mode Play (voir section 2). Réglages : `mode` (auto = affichées sur écran tactile, toujours, jamais), `showGhost` (repère du manche au repos). Le plugin ne contient aucune logique de jeu : il appelle `input.setStick(x, y)` et `input.virtualDown/virtualUp(code)` avec les mêmes codes que le clavier, donc tous les plugins fonctionnent au doigt sans modification. Un plugin qui veut lire le déplacement doit utiliser `input.moveIntent()` (clavier + manche) plutôt que les touches seules.
+
 ### postfx-crt
 
 Post-traitement écran cathodique : `scanlines`, `mask` (grille RVB), `vignette`, `curvature`, `chroma` (aberration), `noise`, `flicker`. Désactiver le plugin rend l’image nette.
@@ -350,6 +373,7 @@ Un service est un objet partagé : `ctx.engine.services.get('nom')`. Il peut êt
 | `world` | `quake(options)`, `eruption()`, `quaking` (booléen) |
 | `studio` | `prefabs()` (liste id/nom/catégorie), `place(id)` (au centre de la caméra) |
 | `guide` | `steps`, `progress()`, `reset()`, `complete(id)` |
+| `touch` | `visible` (commandes affichées), `refresh()` |
 
 ## 11. Écrire un plugin
 
@@ -424,5 +448,6 @@ Play prend un instantané de la scène, Stop le restaure. Les plugins remettent 
 | La scène d’avant revient | Autosave : bouton Démo de l’onglet Scène pour repartir de zéro |
 | Rien ne se passe au séisme | Les événements n’ont lieu qu’en Play (F5) |
 | Impossible de fabriquer | Ingrédients insuffisants ou pas de place devant le joueur |
+| Pas de commandes tactiles | Plugin touch : réglage `mode` sur « toujours » ; elles n’apparaissent qu’en Play |
 | L’IA ne répond pas | Ollama lancé ? `OLLAMA_ORIGINS` contient l’adresse de la page ? |
 | Plugin en erreur | Message dans le journal et l’onglet Plugins ; corriger puis Recharger |

@@ -295,10 +295,15 @@ function paint() {
   // Carte viewport
   const card = G.card;
   card.hidden = !G.settings.showCard || G.progress.hidden || !cur;
+  card.classList.toggle('open', !!G.open);
   if (!card.hidden) {
     card.replaceChildren(
       el(G.doc, 'header', {},
-        el(G.doc, 'span', { text: `Tutoriel ${n + 1}/${STEPS.length} · ${cur.title}` }),
+        el(G.doc, 'span', {
+          text: `Tutoriel ${n + 1}/${STEPS.length} · ${cur.title}`, role: 'button', tabindex: 0,
+          title: 'Afficher / replier le détail (écrans tactiles)',
+          on: { click: () => { G.open = !G.open; card.classList.toggle('open', G.open); } },
+        }),
         el(G.doc, 'button', { type: 'button', title: 'Masquer (réouvrir depuis l’onglet Guide)', 'aria-label': 'Masquer le tutoriel', text: '×',
           on: { click: () => { G.progress.hidden = true; saveProgress(); paint(); } } })),
       el(G.doc, 'div', { text: cur.text }),

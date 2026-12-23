@@ -185,3 +185,17 @@ console.log(`${n} tests OK`);
   for (const f of ['locomotion', 'world-events']) { const m = await import(root + '/plugins/' + f + '.js'); PS.validateDefinition(m.default); }
   console.log('✓ guide : mini-Markdown, notice complète parsée ; locomotion, world-events valides');
 }
+{
+  const TC = await import(root + '/plugins/touch.js');
+  PS.validateDefinition(TC.default);
+  const { Input } = await import(root + '/src/engine.js');
+  const tgt = new EventTarget(); const inp = new Input(tgt);
+  inp.virtualDown('Space'); assert.ok(inp.wasPressed('Space') && inp.isDown('Space'));
+  inp.endFrame(); inp.virtualDown('Space'); assert.ok(!inp.wasPressed('Space'), 'pas de ré-appui si déjà enfoncée');
+  inp.virtualUp('Space'); assert.ok(inp.wasReleased('Space') && !inp.isDown('Space'));
+  inp.setStick(3, 4); assert.ok(Math.abs(Math.hypot(inp.stick.x, inp.stick.y) - 1) < 1e-9);
+  inp.setStick(0.3, 0.4); const m = inp.moveIntent(); assert.ok(Math.abs(m[0] - 0.3) < 1e-9 && Math.abs(m[1] - 0.4) < 1e-9, 'analogique conservé');
+  tgt.dispatchEvent(Object.assign(new Event('keydown'), { code: 'KeyD', repeat: false }));
+  const m2 = inp.moveIntent(); assert.ok(Math.hypot(m2[0], m2[1]) <= 1 + 1e-9, 'norme bornée');
+  console.log('✓ tactile : touches virtuelles, manche analogique, intention de déplacement');
+}
