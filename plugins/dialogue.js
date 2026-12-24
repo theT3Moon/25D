@@ -189,6 +189,9 @@ export default {
         };
 
         return {
+          // Seul « dialogue terminé » compte pour une partie reprise (un PNJ non répétable reste muet).
+          saveState() { return { finished }; },
+          loadState(st) { finished = !!st.finished; },
           onPropsChanged(p) { props = p; parse(); },
           update() {
             const player = engine.findByTag('player');

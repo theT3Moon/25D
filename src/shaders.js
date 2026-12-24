@@ -66,8 +66,19 @@ uniform vec3 uFogColor;
 uniform float uFogDensity;
 uniform vec3 uCamPos;
 uniform float uLightBands;   // > 0 : quantification de l'éclairage (look pixel art)
+uniform vec4 uCut;           // découpe « toit » : centre xz (x, z), rayon (w) ; w = 0 → inactive
+uniform float uCutY;         // tout fragment au-dessus de cette hauteur, dans le rayon, est retiré
+uniform float uTime;
 
 out vec4 outColor;
+
+// Découpe tramée (Bayer 4×4) : bord progressif sans tri ni transparence.
+float bayer4(vec2 p) {
+  ivec2 q = ivec2(mod(p, 4.0));
+  int i = q.x + q.y * 4;
+  int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+  return (float(m[i]) + 0.5) / 16.0;
+}
 
 vec2 tileUV(float tile, vec2 local) {
   float halfTexel = 0.5 / uTilePx;
@@ -77,15 +88,22 @@ vec2 tileUV(float tile, vec2 local) {
 }
 
 void main() {
+  if (uCut.w > 0.0 && vWorld.y > uCutY + 0.01) {
+    float k = length(vWorld.xz - uCut.xy) / uCut.w;   // 0 au centre, 1 au bord
+    if (k < 0.75 || (k < 1.0 && bayer4(gl_FragCoord.xy) > (k - 0.75) * 4.0)) discard;
+  }
+  vec2 uv = vUV;
+  // Liquides animés : vTint.a ≈ 2 → l'eau ondule en surface et ruisselle sur les flancs (cascades).
+  if (vTint.a > 1.5) uv += vFace < 0.5 ? vec2(uTime * 0.18, uTime * 0.11) : vec2(0.0, -uTime * 1.6);
   float tile;
   if (vFace < 0.5) {
     tile = vTiles.x;
   } else if (vFace < 1.5) {
-    tile = vUV.y >= 1.0 ? vTiles.z : vTiles.y; // 1re rangée = côté (ex: herbe), dessous = terre
+    tile = vUV.y >= 1.0 && vTint.a < 1.5 ? vTiles.z : vTiles.y; // 1re rangée = côté (ex: herbe), dessous = terre
   } else {
     tile = vTiles.z;
   }
-  vec4 tex = texture(uAtlas, tileUV(tile, fract(vUV)));
+  vec4 tex = texture(uAtlas, tileUV(tile, fract(uv)));
   if (tex.a < 0.5) discard;
 
   vec3 n = normalize(vNormal);
@@ -142,9 +160,13 @@ uniform float uSpriteLight;
 uniform vec3 uFogColor;
 uniform float uFogDensity;
 uniform vec3 uCamPos;
+uniform vec4 uCut;
+uniform float uCutY;
 out vec4 outColor;
 
 void main() {
+  // Même découpe que les blocs : arbres et créatures posés sur le « toit » d'une grotte disparaissent avec lui.
+  if (uCut.w > 0.0 && vWorld.y > uCutY + 0.01 && length(vWorld.xz - uCut.xy) < uCut.w * 0.9) discard;
   vec4 tex = texture(uAtlas, vUV);
   if (tex.a < 0.5) discard; // alpha test binaire : pas de tri, profondeur exacte
   vec3 c = tex.rgb * vTint.rgb * uSpriteLight;

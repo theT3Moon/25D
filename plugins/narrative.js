@@ -45,6 +45,8 @@ const RECIPES_DEFAULT = [
   'Épée : bois*1 + minerai*3 -> item epee 1',
   'Bouclier : bois*2 + minerai*1 -> item bouclier 1',
   'Baguette : bois*1 + minerai*1 + gelee*2 -> item baguette 1',
+  'Bateau : bois*8 + gelee*1 -> item bateau 1',
+  'Mécha : metal*8 + minerai*4 + bois*4 -> item mecha 1',
   'Plancher : bois*2 -> block PLANKS 1 0.25 1',
   'Marche : brique*2 -> block BRICK 1 0.5 1',
   'Mur : brique*4 -> block BRICK 1 1 1',
@@ -312,6 +314,19 @@ export default {
     ctx.on('narrative:banner', ({ text, seconds }) => showBanner(String(text), seconds));
     ctx.on('inventory:give', ({ item, qty }) => addItem(String(item).toLowerCase(), Number(qty)));
     ctx.on('item:collected', ({ kind, value }) => addItem(String(kind || 'objet').toLowerCase(), Number(value) || 1));
+    // Partie sauvegardée : l'inventaire voyage avec elle.
+    ctx.on('game:save', ({ state }) => { state.narrative = { inventory: Object.fromEntries(svc.inventory) }; });
+    ctx.on('game:load', ({ state }) => {
+      svc.inventory.clear();
+      const inv = state.narrative && state.narrative.inventory;
+      if (inv && typeof inv === 'object') {
+        for (const [k, n] of Object.entries(inv)) { const q = Math.floor(Number(n)); if (q > 0) svc.inventory.set(String(k).toLowerCase(), q); }
+      }
+      svc.craft.hidden = true;
+      svc.banner.el.hidden = true;
+      renderInventory();
+      ctx.signals.emit('inventory:changed', { item: null, qty: 0, inventory: Object.fromEntries(svc.inventory) });
+    });
     ctx.on('engine:mode', ({ mode }) => {
       svc.inventory.clear();
       svc.banner.el.hidden = true;
@@ -415,8 +430,21 @@ export default {
           for (const [sig, list] of bySignal) offs.push(ctx.on(sig, (p) => list.forEach((r) => fire(r, p))));
         };
         bind();
+        let resumed = false;
         return {
-          start() { rules.filter((r) => r.signal === 'start').forEach((r) => fire(r, null)); },
+          // Partie reprise : les règles « start » ne rejouent pas, les « once » déjà déclenchées restent consommées.
+          start() { if (!resumed) rules.filter((r) => r.signal === 'start').forEach((r) => fire(r, null)); },
+          saveState() {
+            return {
+              fired: rules.flatMap((r, i) => (r.fired ? [i] : [])),
+              timers: timers.map((tm) => ({ i: rules.indexOf(tm.r), t: tm.t })).filter((tm) => tm.i >= 0),
+            };
+          },
+          loadState(st) {
+            resumed = true;
+            for (const i of st.fired || []) if (rules[i]) rules[i].fired = true;
+            timers = (st.timers || []).filter((tm) => rules[tm.i]).map((tm) => ({ t: Number(tm.t) || 0, r: rules[tm.i], payload: null }));
+          },
           onPropsChanged(p) { props = p; bind(); },
           update(dt) {
             if (timers.length === 0) return;
@@ -443,6 +471,8 @@ export default {
         let inside = false;
         let done = false;
         return {
+          saveState() { return { inside, done }; },
+          loadState(st) { inside = !!st.inside; done = !!st.done; },
           onPropsChanged(p) { props = p; },
           update() {
             if (done) return;
@@ -527,7 +557,7 @@ export default {
           const a = rnd() * Math.PI * 2;
           const sp = props.minSpeed + rnd() * Math.max(0, props.maxSpeed - props.minSpeed);
           const e = engine.createEntity({
-            kind: 'block', name: 'brique_volcanique', tags: ['volcanic', 'flying'],
+            kind: 'block', name: 'brique_volcanique', tags: ['volcanic', 'flying'], transient: true, // sauvegardée seulement une fois posée
             position: [anchor[0] + Math.cos(a) * 0.3, anchor[1] + TOP + 0.35, anchor[2] + Math.sin(a) * 0.3],
             size: [0.5, 0.5, 0.5], tiles: [TILE_IDS.BRICK, TILE_IDS.BRICK, TILE_IDS.BRICK], tint: '#ffb27a', solid: false,
           });
@@ -555,6 +585,7 @@ export default {
             }
           }
           e.tags.delete('flying');
+          e.transient = false;
           e.tint = '#c9704f';
           e.solid = true;
           engine.notifyChanged(e);
@@ -609,13 +640,29 @@ export default {
             entity.visible = false; // l'ancre n'est qu'un repère d'édition
             LAYERS.forEach((L, i) => {
               parts.push(engine.createEntity({
-                kind: 'block', name: `volcan_${i}`, tags: ['volcano'], visible: false,
+                kind: 'block', name: `volcan_${i}`, tags: ['volcano'], visible: false, transient: true, // reconstruit à chaque lancement
                 position: [anchor[0], anchor[1] + L.y - TOP - 0.2, anchor[2]], size: L.size, tiles: L.tiles, tint: L.tint,
               }));
             });
-            placeParts(0);
             ctx.on(props.wakeSignal, wake);
-            if (props.autoStart) wake();
+            if (state === 'dormant') {
+              placeParts(0);
+              if (props.autoStart) wake();
+            } else {
+              // Reprise d'une partie : le cône est déjà (partiellement) sorti.
+              parts.forEach((e) => { e.visible = true; });
+              const k = state === 'rumble' ? 0 : state === 'rise' ? Math.min(1, t / props.riseTime) : 1;
+              placeParts(state === 'rise' ? 1 - (1 - k) * (1 - k) * (1 - k) : k);
+            }
+          },
+          saveState() { return { state, t, eruption, spawned, spawnAcc, seed }; },
+          loadState(st) {
+            if (['dormant', 'rumble', 'rise', 'erupt', 'pause', 'spent'].includes(st.state)) state = st.state;
+            t = Number(st.t) || 0;
+            eruption = st.eruption | 0;
+            spawned = st.spawned | 0;
+            spawnAcc = Number(st.spawnAcc) || 0;
+            if (Number.isFinite(st.seed)) seed = st.seed >>> 0;
           },
           onPropsChanged(p) { props = p; },
           update(dt) {

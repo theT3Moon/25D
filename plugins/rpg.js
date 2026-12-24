@@ -86,7 +86,8 @@ function addXp(skill, amount) {
 // La vie se compte en demi-cœurs : 3 cœurs = 6 points ; +1 cœur tous les 4 niveaux de combat (max 10 cœurs).
 export const BASE_HEARTS = 3;
 export function heartsFor(combatLevel) { return Math.min(10, BASE_HEARTS + Math.floor(combatLevel / 4)); }
-function hearts() { return heartsFor(level('combat')); }
+// Cœurs en plus accordés par un autre plugin (avatar : golem robuste, etc.), plafond 12.
+function hearts() { return Math.min(12, heartsFor(level('combat')) + (R ? R.bonusHearts : 0)); }
 function maxHp() { return hearts() * 2; }
 /** Découpe une vie en demi-cœurs en états d'icônes : 'full' | 'half' | 'empty'. */
 export function heartStates(hp, heartCount) {
@@ -248,6 +249,21 @@ function updatePickups(dt, player) {
   }
 }
 
+/** Frappe toutes les créatures dans un rayon (coup de zone : mécha, explosion). Retourne le nombre touché. */
+function strikeAll(pos, radius, dmg, from) {
+  if (!R) return 0;
+  const { engine } = R.ctx;
+  const hit = [];
+  for (const c of R.creatures) {
+    if (!engine.byId.has(c.entity.id)) continue;
+    const p = c.entity.position;
+    const reach = radius + (c.entity.body ? c.entity.body.radius : 0.3);
+    if (Math.hypot(p[0] - pos[0], p[2] - pos[2]) <= reach && Math.abs(p[1] + 0.4 - pos[1]) < 1.6 + (c.entity.body ? c.entity.body.height * 0.5 : 0)) hit.push(c);
+  }
+  for (const c of hit) c.hit(dmg, from || pos);   // hors boucle : hit() peut retirer la créature
+  return hit.length;
+}
+
 /** Frappe la créature la plus proche d'un point (projectiles, sorts, pièges). Retourne true si touchée. */
 function strike(pos, radius, dmg, from) {
   if (!R) return false;
@@ -267,6 +283,10 @@ function attack() {
   const { engine, signals, camera } = R.ctx;
   const player = engine.findByTag('player');
   if (!player || R.cooldown > 0) return;
+  // Un autre plugin (mécha, pouvoir) peut prendre l'attaque à son compte : { entity, cancel }.
+  const pre = { entity: player, cancel: false };
+  signals.emit('rpg:before-attack', pre);
+  if (pre.cancel) return;
   R.cooldown = 0.35;
   const eq = engine.services.get('equipment');
   if (eq && eq.equipped === 'baguette') {
@@ -319,7 +339,7 @@ export default {
     doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
     R = {
       ctx, doc, root, sheet, hpEl, skillsEl, settings, profile: loadProfile(), dirtyProfile: false,
-      hp: 6, iframes: 0, cooldown: 0, creatures: new Set(), saveTimer: 0, seed: 0x5eed, dead: null, pickups: [],
+      hp: 6, bonusHearts: 0, iframes: 0, cooldown: 0, creatures: new Set(), saveTimer: 0, seed: 0x5eed, dead: null, pickups: [],
     };
     R.hp = maxHp();
 
@@ -327,10 +347,20 @@ export default {
       level, xp: (k) => (R ? R.profile.xp[k] || 0 : 0), add: addXp, list: () => ({ ...SKILLS }),
       damagePlayer: (n, from, cause) => damagePlayer(n, from, cause),
       strike,
+      strikeAll,
       heal: (n) => { if (R && !R.dead) { R.hp = Math.min(maxHp(), R.hp + Math.max(0, n | 0)); renderHp(); } },
       get hp() { return R ? R.hp : 0; },
       get maxHp() { return R ? maxHp() : 0; },
       get dead() { return !!(R && R.dead); },
+      /** Cœurs bonus (0–4) : la vie actuelle suit à la hausse (+2 par cœur) et reste bornée à la baisse. */
+      setBonusHearts: (n) => {
+        if (!R) return;
+        const before = maxHp();
+        R.bonusHearts = Math.max(0, Math.min(4, n | 0));
+        const after = maxHp();
+        R.hp = Math.max(1, Math.min(after, R.hp + Math.max(0, after - before)));
+        renderHp();
+      },
     });
 
     ctx.on('rpg:xp', ({ skill, amount }) => addXp(skill, Number(amount)));
@@ -343,6 +373,17 @@ export default {
     });
     ctx.on('volcano:mined', () => addXp('minage', 2));
     ctx.on('volcano:hit', ({ brick }) => damagePlayer(R.settings.volcanoDamage, brick ? brick.position : null));
+    ctx.on('game:save', ({ state }) => { state.rpg = { hp: R.hp }; });
+    ctx.on('game:load', ({ state }) => {
+      // Les entités de la scène précédente (cœurs à ramasser) ont disparu avec le rechargement.
+      R.pickups.length = 0;
+      R.dead = null;
+      R.iframes = 1; // court répit à la reprise
+      const hp = state.rpg && Number(state.rpg.hp);
+      R.hp = Number.isFinite(hp) && hp > 0 ? Math.min(maxHp(), Math.round(hp)) : maxHp();
+      skillsEl.hidden = true;
+      renderHp();
+    });
     ctx.on('engine:mode', ({ mode }) => {
       root.hidden = mode !== 'play';
       R.hp = maxHp();
@@ -413,10 +454,24 @@ export default {
         let depleted = false;
         let timer = 0;
         let flash = 0;
-        const originalAnim = entity.sprite ? entity.sprite.anim : null;
-        const originalTint = entity.sprite ? entity.sprite.tint : null;
+        let originalAnim = entity.sprite ? entity.sprite.anim : null;
+        let originalTint = entity.sprite ? entity.sprite.tint : null;
         return {
           onPropsChanged(p) { props = p; },
+          saveState() { return { dealt, depleted, timer, anim: originalAnim, tint: originalTint }; },
+          loadState(st) {
+            dealt = st.dealt | 0;
+            depleted = !!st.depleted;
+            timer = Number(st.timer) || 0;
+            // L'entité sauvegardée peut porter l'aspect « épuisé » : on retrouve l'aspect d'origine.
+            if (typeof st.anim === 'string') originalAnim = st.anim;
+            if (typeof st.tint === 'string') originalTint = st.tint;
+            if (entity.sprite) {
+              entity.sprite.tint = originalTint;
+              entity.sprite.anim = depleted && props.depletedAnim ? props.depletedAnim : originalAnim;
+            }
+            entity.visible = !depleted || !!props.depletedAnim;
+          },
           update(dt) {
             if (flash > 0 && entity.sprite) {
               flash -= dt;
@@ -471,6 +526,7 @@ export default {
       schema: {
         maxHp: { type: 'int', default: 3, min: 1, max: 999 },
         contactDamage: { type: 'int', default: 1, min: 0, max: 20 },
+        damageCause: { type: 'enum', default: 'hit', options: ['hit', 'ice', 'lava'] },
         drop: { type: 'string', default: 'gelee' },
         dropQty: { type: 'int', default: 1, min: 0, max: 99 },
         xp: { type: 'int', default: 10, min: 0, max: 1000 },
@@ -479,11 +535,14 @@ export default {
         const { engine, signals } = ctx;
         let hp = props.maxHp;
         let flash = 0;
-        const tint = entity.sprite ? entity.sprite.tint : '#ffffff';
+        let tint = entity.sprite ? entity.sprite.tint : '#ffffff';
         const self = {
           entity,
           hit(dmg, from) {
             hp -= dmg;
+            // Mémoire de la blessure : un chaman ne convertit pas une créature qu'on vient de frapper.
+            entity.runtime.hurtAt = engine.time;
+            entity.runtime.hpRatio = Math.max(0, hp) / props.maxHp;
             flash = 0.15;
             if (entity.sprite) entity.sprite.tint = '#ff6b5a';
             const dx = entity.position[0] - from[0], dz = entity.position[2] - from[2];
@@ -506,15 +565,26 @@ export default {
         };
         return {
           start() { if (R) R.creatures.add(self); },
+          saveState() { return { hp, tint }; },
+          loadState(st) {
+            hp = Math.max(1, Math.min(props.maxHp, st.hp | 0 || props.maxHp));
+            entity.runtime.hpRatio = hp / props.maxHp;
+            if (typeof st.tint === 'string') { tint = st.tint; if (entity.sprite) entity.sprite.tint = tint; }
+          },
           onPropsChanged(p) { props = p; },
           update(dt) {
             if (flash > 0 && (flash -= dt) <= 0 && entity.sprite) entity.sprite.tint = tint;
             if (!R || props.contactDamage <= 0) return;
+            // Apaisée (rituel du chaman) ou gelée : elle ne mord pas.
+            if (entity.runtime.calmUntil > engine.time || entity.runtime.frozenUntil > engine.time) return;
             const pl = engine.findByTag('player');
             if (!pl) return;
             const dx = pl.position[0] - entity.position[0], dz = pl.position[2] - entity.position[2];
-            if (dx * dx + dz * dz < 0.55 && Math.abs(pl.position[1] - entity.position[1]) < 0.9) {
-              damagePlayer(props.contactDamage, entity.position);
+            // Portée de contact proportionnelle à la taille du corps (un T-rex mord de plus loin qu'un slime).
+            const reach = 0.45 + (entity.body ? entity.body.radius : 0.3);
+            const tall = Math.max(0.9, entity.body ? entity.body.height * 0.8 : 0.9);
+            if (dx * dx + dz * dz < reach * reach && pl.position[1] - entity.position[1] < tall && entity.position[1] - pl.position[1] < 0.9) {
+              damagePlayer(props.contactDamage, entity.position, props.damageCause || 'hit');
             }
           },
           destroy() { if (R) R.creatures.delete(self); },

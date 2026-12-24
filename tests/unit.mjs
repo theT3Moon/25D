@@ -162,7 +162,7 @@ console.log(`${n} tests OK`);
 {
   const ST = await import(root + '/plugins/studio.js');
   assert.deepEqual(ST.parseFrames('24, 25-27'), [24, 25, 26, 27]);
-  assert.deepEqual(ST.parseFrames('3-1, x, 70, 5'), [1, 2, 3, 5]);
+  assert.deepEqual(ST.parseFrames('3-1, x, 120, 5'), [1, 2, 3, 5]);
   assert.deepEqual(ST.parseFrames(''), []);
   assert.ok(ST.DEFAULT_PREFABS.length >= 8 && new Set(ST.DEFAULT_PREFABS.map((p) => p.id)).size === ST.DEFAULT_PREFABS.length);
   PS.validateDefinition(ST.default);
@@ -217,4 +217,157 @@ console.log(`${n} tests OK`);
     for (const f of atlas.anims[k].frames) { const c = atlas.readCell(f); let n = 0; for (let i = 3; i < c.length; i += 4) if (c[i]) n++; assert.ok(n > 30, `${k} cellule ${f} vide`); }
   }
   console.log('✓ héros : cœurs, morts, équipement, sprites d’objets');
+}
+{
+  const SV = await import(root + '/plugins/save.js');
+  PS.validateDefinition(SV.default);
+  const scene = { format: 'm25d-scene', version: 1, entities: [], ext: {} };
+  const rec = { format: SV.SAVE_FORMAT, version: SV.SAVE_VERSION, savedAt: 0, playTime: 3725, scene, runtime: {}, state: { rpg: { hp: 5 }, narrative: { inventory: { bois: 3, pierre: 2 } } } };
+  assert.equal(SV.validateSave(rec), null);
+  assert.ok(SV.validateSave({ ...rec, format: 'x' }));
+  assert.ok(SV.validateSave({ ...rec, version: 99 }));
+  assert.ok(SV.validateSave({ ...rec, scene: { format: 'm25d-scene' } }));
+  assert.ok(SV.validateSave({ ...rec, runtime: null }));
+  assert.ok(SV.validateSave(null));
+  assert.equal(SV.formatPlayTime(40), '40 s'); assert.equal(SV.formatPlayTime(720), '12 min'); assert.equal(SV.formatPlayTime(3725), '1 h 02');
+  assert.equal(SV.summarize(rec), '♥ 2,5 · 5 objets · 1 h 02');
+  assert.equal(SV.summarize(null), 'vide');
+  assert.notEqual(SV.slotKey('auto'), SV.slotKey('1'));
+  console.log('✓ sauvegarde : format, validation, résumé d’emplacement');
+}
+{
+  const WG = await import(root + '/src/worldgen.js');
+  const o = { w: 96, d: 96, x0: -48, z0: -48, seed: 11, seaLevel: -0.25 };
+  const a = WG.generateWorld(o), b = WG.generateWorld(o);
+  assert.deepEqual(Array.from(a.layers.heights), Array.from(b.layers.heights), 'génération déterministe');
+  assert.deepEqual(a.fauna, b.fauna);
+  const c = WG.generateWorld({ ...o, seed: 12 });
+  assert.notDeepEqual(Array.from(a.layers.heights), Array.from(c.layers.heights), 'graine différente → monde différent');
+  for (const k of ['biome', 'surf', 'liquid', 'caveGap']) {
+    const u8 = a.layers[k];
+    assert.deepEqual(Array.from(WG.rleDecode(WG.rleEncode(u8), u8.length)), Array.from(u8), `RLE ${k}`);
+  }
+  const hs = a.layers.heights;
+  for (let z = 0; z < o.d; z++) for (let x = 1; x < o.w; x++) {
+    const i = z * o.w + x;
+    assert.ok(hs[i] >= WG.H_MIN && hs[i] <= WG.H_MAX, 'hauteur bornée');
+  }
+  const big = WG.generateWorld({ w: 192, d: 192, x0: -96, z0: -96, seed: 7, seaLevel: -0.25 });
+  assert.ok(big.stats.rivers > 0 && big.stats.caves > 0 && big.flora.length > 100 && big.fauna.length > 20, JSON.stringify(big.stats));
+  const biomes = new Set(big.layers.biome);
+  assert.ok(biomes.size >= 5, `biomes variés (${biomes.size})`);
+  const BE = await import(root + '/plugins/bestiary.js');
+  PS.validateDefinition(BE.default);
+  const SP3 = await import(root + '/src/sprites.js');
+  const at = SP3.generateSpriteAtlas();
+  for (const sp of new Set(big.fauna.map((f) => f.species))) {
+    assert.ok(BE.SPECIES[sp], `espèce ${sp} décrite`);
+    assert.ok(at.anims[BE.SPECIES[sp].anim], `anim ${BE.SPECIES[sp].anim}`);
+    const d = BE.creatureDesc(sp, [0, 0, 0]);
+    assert.equal(d.components[0].type, 'Creature'); assert.equal(d.components[1].props.maxHp, BE.SPECIES[sp].hp);
+  }
+  for (const f of new Set(big.flora.map((f) => f.kind))) {
+    assert.ok(BE.FLORA_KINDS[f], `flore ${f} décrite`);
+    assert.ok(at.anims[BE.FLORA_KINDS[f].anim], `anim flore ${f}`);
+    assert.ok(BE.floraDesc(f, [0, 0, 0]).tags.includes(BE.GENERATED_TAG));
+  }
+  assert.ok(at.anims.bateau, 'sprite du bateau');
+  console.log(`✓ monde ouvert : génération déterministe, RLE, ${biomes.size} biomes, ${big.stats.rivers} rivières, ${big.stats.caves} grottes ; bestiaire complet`);
+}
+{
+  const AU = await import(root + '/plugins/audio.js');
+  PS.validateDefinition(AU.default);
+  assert.ok(Math.abs(AU.midiToHz(69) - 440) < 1e-9 && Math.abs(AU.midiToHz(81) - 880) < 1e-9);
+  for (const th of Object.keys(AU.THEMES)) {
+    const s1 = AU.composeTheme(th), s2 = AU.composeTheme(th);
+    assert.deepEqual(s1, s2, `partition ${th} déterministe`);
+    assert.equal(s1.lead.length, 64);
+    assert.ok(s1.lead.filter((n) => n !== null).length >= 8, `mélodie ${th}`);
+    assert.ok(s1.bass.filter((n) => n !== null).length >= 8, `basse ${th}`);
+    for (const n of [...s1.lead, ...s1.bass]) if (n !== null) assert.ok(n >= 24 && n <= 108, `note ${n} audible`);
+  }
+  assert.notDeepEqual(AU.composeTheme('plaine', 0), AU.composeTheme('plaine', 1));
+  assert.equal(AU.themeFor('désert', false), 'désert'); assert.equal(AU.themeFor('désert', true), 'grotte'); assert.equal(AU.themeFor(null, false), 'plaine');
+  const TE = await import(root + '/plugins/terrain.js');
+  for (const b of ['plaine', 'forêt', 'désert', 'toundra', 'marais', 'montagne', 'plage', 'savane']) assert.ok(AU.THEMES[b], `thème ${b}`);
+  const SPT = await import(root + '/src/sprites.js');
+  assert.equal(TE.surfaceLook(2, TE.BIOME.DESERT, TE.SURF.SABLE_MOUVANT)[0], SPT.TILES.QUICKSAND);
+  assert.equal(TE.surfaceLook(2, TE.BIOME.PLAINE, TE.SURF.GLACE)[3], 'neige');
+  assert.equal(TE.surfaceLook(-4, TE.BIOME.MARAIS, TE.SURF.AUTO)[0], SPT.TILES.MUD);
+  assert.equal(TE.surfaceLook(14, TE.BIOME.MONTAGNE, TE.SURF.AUTO)[0], SPT.TILES.SNOW);
+  console.log('✓ sons : partitions par biome déterministes, notes audibles, thème grotte ; apparence des surfaces');
+}
+{
+  const ME = await import(root + '/plugins/meteor.js');
+  const MC = await import(root + '/plugins/mecha.js');
+  const KI = await import(root + '/plugins/kiosk.js');
+  const BE2 = await import(root + '/plugins/bestiary.js');
+  for (const d of [ME.default, MC.default, KI.default]) PS.validateDefinition(d);
+  let s = 1; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+  const seen = {};
+  for (let k = 0; k < 2000; k++) { const g = ME.pickDinoGroup(rnd, true); seen[g.species] = (seen[g.species] || 0) + 1; assert.ok(g.count >= 1 && g.count <= 3); assert.ok(BE2.SPECIES[g.species], g.species); }
+  assert.ok(seen.raptor > seen.triceratops && seen.triceratops > seen.trex && seen.trex > 150, JSON.stringify(seen));
+  for (let k = 0; k < 300; k++) assert.notEqual(ME.pickDinoGroup(rnd, false).species, 'trex');
+  const SP4 = await import(root + '/src/sprites.js');
+  const at4 = SP4.generateSpriteAtlas();
+  for (const k of ['meteore', 'morceau_meteorite', 'item_metal', 'raptor', 'triceratops', 'trex', 'mecha_idle', 'mecha_walk', 'mecha_punch', 'item_mecha']) assert.ok(at4.anims[k], k);
+  const NA = await import(root + '/plugins/narrative.js');
+  const rec = NA.parseRecipes ? NA.parseRecipes(NA.default.settings.recipes.default) : null;
+  if (rec) assert.ok(rec.recipes.some((r) => r.result.item === 'mecha') && rec.errors.length === 0);
+  else assert.ok(NA.default.settings.recipes.default.includes('-> item mecha 1'));
+  assert.ok(KI.HOLD_TIME >= 2, 'sortie du mode jeu : appui long');
+  console.log(`✓ météorites (raptors ${seen.raptor}, tricératops ${seen.triceratops}, T-rex ${seen.trex} / 2000), mécha, mode jeu`);
+}
+{
+  const PE = await import(root + '/src/peoples.js');
+  const AV = await import(root + '/plugins/avatar.js');
+  const VI = await import(root + '/plugins/village.js');
+  for (const d of [AV.default, VI.default]) PS.validateDefinition(d);
+  const SP5 = await import(root + '/src/sprites.js');
+  const at5 = SP5.generateSpriteAtlas();
+  assert.equal(PE.PEOPLE_IDS.length, 8);
+  for (const id of PE.PEOPLE_IDS) {
+    const P = PE.PEOPLES[id];
+    for (const k of ['idle', 'walk', 'jump', 'swim', 'climb']) assert.ok(at5.anims[P.anims[k]], `${id}.${k} → ${P.anims[k]}`);
+    assert.ok(at5.anims[P.villager], `${id} habitant`);
+    assert.ok(PE.TASKS[P.likes], `${id} aime ${P.likes}`);
+    assert.ok(P.ability.cooldown > 0 && P.ability.label);
+  }
+  for (const k of ['palmier_homme', 'ver_sable', 'ver_terre', 'loup_joueur', 'totem', 'feu_camp']) assert.ok(at5.anims[k], k);
+  // Satisfaction : bornes, logement et tâche aimée comptent.
+  assert.equal(PE.satisfaction({ faim: 100, repos: 100, lien: 100 }, { housed: true, liked: true }), 100);
+  assert.equal(PE.satisfaction({ faim: 0, repos: 0, lien: 0 }), 0);
+  const base = PE.satisfaction({ faim: 50, repos: 50, lien: 50 });
+  assert.equal(base, 50);
+  assert.equal(PE.satisfaction({ faim: 50, repos: 50, lien: 50 }, { housed: true }), 58);
+  assert.equal(PE.mood(80).rate > PE.mood(50).rate && PE.mood(50).rate > PE.mood(20).rate && PE.mood(20).rate > PE.mood(5).rate, true);
+  // Besoins : le travail fatigue plus, la hutte repose mieux, la fête et le chaman renforcent le lien.
+  const n0 = { faim: 80, repos: 80, lien: 50 };
+  const w = PE.stepNeeds(n0, 60, { activity: 'work' }), i = PE.stepNeeds(n0, 60, { activity: 'idle' });
+  assert.ok(w.faim < i.faim && w.repos < i.repos);
+  assert.ok(PE.stepNeeds(n0, 20, { activity: 'restHut' }).repos > PE.stepNeeds(n0, 20, { activity: 'rest' }).repos);
+  assert.ok(PE.stepNeeds(n0, 60, { nearShaman: true }).lien > i.lien && PE.stepNeeds(n0, 60, { feast: true }).lien > 99);
+  assert.deepEqual(n0, { faim: 80, repos: 80, lien: 50 }, 'stepNeeds pur');
+  const z = PE.stepNeeds({ faim: 1, repos: 1, lien: 1 }, 6000, { activity: 'work' });
+  assert.ok(z.faim === 0 && z.repos === 0 && z.lien === 0);
+  // Conversion : jamais par la force.
+  assert.equal(PE.conversionChance({ wildSpecies: 'yeti', people: 'yeti', hurt: true }), 0);
+  assert.equal(PE.conversionChance({ wildSpecies: 'trex', people: 'loup', harmony: 100 }), 0);
+  assert.ok(PE.conversionChance({ wildSpecies: 'yeti', people: 'yeti' }) > PE.conversionChance({ wildSpecies: 'yeti', people: 'slime' }));
+  assert.ok(PE.conversionChance({ wildSpecies: 'slime', people: 'slime', harmony: 90 }) > PE.conversionChance({ wildSpecies: 'slime', people: 'slime', harmony: 20 }));
+  assert.equal(PE.conversionChance({ wildSpecies: 'loup', people: 'humain', rivalSatisfaction: 70 }), 0, 'un habitant heureux reste chez lui');
+  assert.ok(PE.conversionChance({ wildSpecies: 'loup', people: 'humain', rivalSatisfaction: 10 }) > 0.5);
+  for (const sp of Object.keys(PE.KIN)) for (const id of PE.PEOPLE_IDS) for (const h of [0, 50, 100]) {
+    const c = PE.conversionChance({ wildSpecies: sp, people: id, harmony: h });
+    assert.ok(c >= 0 && c <= 0.95, `${sp}/${id}/${h}`);
+  }
+  // Noms déterministes ; répartition automatique.
+  assert.equal(PE.villagerName('yeti', 42), PE.villagerName('yeti', 42));
+  assert.ok(/^[A-Z]/.test(PE.villagerName('slime', 7)));
+  const tk = PE.autoTasks(6, { nourriture: 0 }, 0);
+  assert.equal(tk.length, 6); assert.ok(tk.includes('cueilleur') && tk.includes('batisseur'));
+  for (const t of tk) assert.ok(PE.TASKS[t]);
+  assert.ok(!PE.autoTasks(2, { nourriture: 50 }, 5).includes('batisseur'));
+  assert.equal(VI.PLAYER_PEOPLE, 'joueur');
+  console.log('✓ peuples : 8 avatars complets, satisfaction, besoins, conversion douce, tâches automatiques');
 }

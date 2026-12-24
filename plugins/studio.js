@@ -78,16 +78,17 @@ function toB64(u8) {
   for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
   return btoa(bin);
 }
-function fromB64(b64, len) {
+function fromB64(b64, len, rowBytes) {
   const bin = atob(b64);
-  if (bin.length !== len) return null;
-  const out = new Uint8ClampedArray(len);
-  for (let i = 0; i < len; i++) out[i] = bin.charCodeAt(i);
+  // Un atlas sauvegardé avant un agrandissement (mêmes colonnes, moins de rangées) recouvre seulement le haut.
+  if (bin.length > len || bin.length % rowBytes !== 0) return null;
+  const out = new Uint8ClampedArray(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
 function restoreAtlas(atlas, b64) {
   const buf = atlas.buffer;
-  const data = fromB64(b64, buf.data.length);
+  const data = fromB64(b64, buf.data.length, buf.width * 4);
   if (!data) return false;
   buf.data.set(data);
   atlas.syncCanvas(0, 0, buf.width, buf.height);
@@ -96,7 +97,7 @@ function restoreAtlas(atlas, b64) {
 }
 
 /** Parse « 24, 25-27 » → [24, 25, 26, 27] borné à l'atlas. */
-export function parseFrames(text, max = 63) {
+export function parseFrames(text, max = 95) {
   const out = [];
   for (const part of String(text).split(',')) {
     const m = /^\s*(\d+)\s*(?:-\s*(\d+))?\s*$/.exec(part);
@@ -186,7 +187,7 @@ function render() {
   const animSec = el(doc, 'div', { class: 'section' },
     el(doc, 'h3', { text: 'Cycles d’animation' }),
     field(doc, 'Cycle', select(doc, names.map((n) => [n, n]), S.anim, (v) => { S.anim = v; render(); })),
-    el(doc, 'div', { class: 'btn-row' }, preview, el(doc, 'span', { class: 'hint', text: 'Aperçu en boucle. Les cellules sont celles de l’atlas Sprites (0–63).' })),
+    el(doc, 'div', { class: 'btn-row' }, preview, el(doc, 'span', { class: 'hint', text: 'Aperçu en boucle. Les cellules sont celles de l’atlas Sprites (0–95).' })),
     field(doc, 'Nom', input(doc, S.anim, (v) => { if (renameAnim(S.anim, v.trim())) { S.anim = v.trim(); changed(); } else render(); })),
     field(doc, 'Cellules', input(doc, a.frames.join(', '), (v) => { const f = parseFrames(v); if (f.length) { a.frames = f; changed(); } else render(); })),
     field(doc, 'Images / s', input(doc, a.fps, (v) => { a.fps = Math.max(0.5, Math.min(60, v || 1)); changed(); }, 'number', { min: 0.5, max: 60, step: 0.5 })),

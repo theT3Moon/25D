@@ -46,20 +46,34 @@ export default {
         buoyancy: { type: 'number', default: 12, min: 1, max: 60, step: 0.5 },
         drag: { type: 'number', default: 3.5, min: 0, max: 20, step: 0.1 },
         leap: { type: 'number', default: 8, min: 0, max: 20, step: 0.1 },
+        boatSpeed: { type: 'number', default: 6.5, min: 1, max: 20, step: 0.1 },
         animSwim: { type: 'anim', default: 'hero_swim' },
       },
       create(entity, props, ctx) {
         const { engine, input, signals } = ctx;
         let swimming = false;
+        let boating = false;
         let savedGravity = 1;
+        let boat = null;            // entité transitoire du bateau, attachée sous le joueur
         const xp = xpTicker(signals, 'natation');
+        const hasBoat = () => { const inv = engine.services.get('inventory'); return !!(inv && inv.count('bateau') > 0); };
         const exit = () => {
-          if (!swimming) return;
+          if (!swimming && !boating) return;
+          const wasBoat = boating;
           swimming = false;
+          boating = false;
           if (entity.body) entity.body.gravityScale = savedGravity;
-          if (entity.runtime.animLock === 'swim') entity.runtime.animLock = null;
-          if (entity.runtime.moveState === 'swim') entity.runtime.moveState = null;
-          signals.emit('player:swim-end', { entity });
+          if (entity.runtime.animLock === 'swim' || entity.runtime.animLock === 'boat') entity.runtime.animLock = null;
+          if (entity.runtime.moveState === 'swim' || entity.runtime.moveState === 'boat') entity.runtime.moveState = null;
+          if (boat) boat.attach.visible = false;
+          signals.emit(wasBoat ? 'player:boat-end' : 'player:swim-end', { entity });
+        };
+        const showBoat = () => {
+          if (!boat || !engine.byId.has(boat.id)) {
+            boat = engine.createEntity({ kind: 'actor', transient: true, name: 'bateau_joueur', tags: ['boat'], position: Array.from(entity.position), sprite: { anim: 'bateau', size: [1.6, 1.6], shadow: false } });
+            boat.attach = { to: entity, offset: [0, -0.38, -0.03], mirror: true, visible: true };
+          }
+          boat.attach.visible = true;
         };
         return {
           onPropsChanged(p) { props = p; },
@@ -68,6 +82,35 @@ export default {
             if (!b || entity.runtime.animLock === 'death') return; // mort en cours : animation figée
             const p = entity.position;
             const level = waterLevel(engine, p[0], p[2]);
+            const wsvc = engine.services.get('water');
+            const visc = wsvc && wsvc.viscosity ? wsvc.viscosity(p[0], p[2]) : 1;
+
+            // Bateau : posséder un bateau et toucher l'eau = naviguer à la surface (ni nage, ni froid).
+            if (level !== null && hasBoat() && p[1] < level + 0.25 && !boating) {
+              if (swimming) { swimming = false; signals.emit('player:swim-end', { entity }); } else savedGravity = b.gravityScale;
+              boating = true;
+              b.gravityScale = 0;
+              entity.runtime.moveState = 'boat';
+              showBoat();
+              signals.emit('player:boat-start', { entity, level });
+            }
+            if (boating) {
+              if (level === null || !hasBoat()) { exit(); return; }
+              b.velocity[1] = (level + 0.02 - p[1]) * 8;
+              if (input.wasPressed('Space')) { b.velocity[1] = props.leap; exit(); signals.emit('player:swim-leap', { entity }); return; }
+              const max = props.boatSpeed / visc;
+              const h = Math.hypot(b.velocity[0], b.velocity[2]);
+              const intent = input.moveIntent ? input.moveIntent() : null;
+              if (intent && h < max && (intent[0] || intent[1])) { b.velocity[0] *= 1.06; b.velocity[2] *= 1.06; }
+              const h2 = Math.hypot(b.velocity[0], b.velocity[2]);
+              if (h2 > max) { b.velocity[0] *= max / h2; b.velocity[2] *= max / h2; }
+              entity.runtime.animLock = 'boat';
+              const idle = entity.runtime.idleAnim || 'hero_idle';
+              if (entity.sprite.anim !== idle) { entity.sprite.anim = idle; entity.sprite.time = 0; }
+              xp(dt * 0.5);
+              return;
+            }
+
             const submerged = level !== null && p[1] < level - 0.3;
             if (submerged && !swimming) {
               swimming = true;
@@ -83,12 +126,12 @@ export default {
             // Flottaison amortie vers (surface − floatDepth) : ressort critique discret.
             const target = level - props.floatDepth;
             b.velocity[1] += (target - p[1]) * props.buoyancy * dt;
-            b.velocity[1] *= Math.exp(-props.drag * dt);
+            b.velocity[1] *= Math.exp(-props.drag * visc * dt);
             if (input.wasPressed('Space') && p[1] > level - props.floatDepth - 0.25) {
               b.velocity[1] = props.leap; // bond hors de l'eau vers la berge
               signals.emit('player:swim-leap', { entity });
             }
-            const max = props.maxSpeed * (1 + 0.08 * skillLevel(engine, 'natation'));
+            const max = props.maxSpeed * (1 + 0.08 * skillLevel(engine, 'natation')) / visc; // le slime freine
             const h = Math.hypot(b.velocity[0], b.velocity[2]);
             if (h > max) { b.velocity[0] *= max / h; b.velocity[2] *= max / h; }
 
@@ -98,7 +141,7 @@ export default {
             }
             xp(dt);
           },
-          destroy() { exit(); },
+          destroy() { exit(); if (boat) { engine.removeEntity(boat); boat = null; } },
         };
       },
     },

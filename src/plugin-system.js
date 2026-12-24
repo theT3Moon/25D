@@ -4,7 +4,8 @@
 // {
 //   id: 'mon-plugin', name: 'Mon plugin', version: '1.0.0',
 //   nodes?: [{ type: 'Patrol', label?, schema: { prop: { type, default, ... } },
-//              create(entity, props, ctx) => ({ start?(), update?(dt), onPropsChanged?(props), destroy?() }) }],
+//              create(entity, props, ctx) => ({ start?(), update?(dt), onPropsChanged?(props), destroy?(),
+//                                                saveState?() → JSON, loadState?(état) [avant start, partie reprise] }) }],
 //   settings?: { prop: { type, default, ... } },          // réglages globaux (onglet Plugins)
 //   setup?(ctx, settings) => void,                        // plugins éditeur / services
 //   onSettingsChange?(settings, ctx) => void,
@@ -205,6 +206,19 @@ export class NodeInstance {
     if (this.impl.start) this._guard('start', () => this.impl.start());
   }
   update(dt) { if (this.impl.update) this._guard('update', () => this.impl.update(dt)); }
+  /** État d'exécution à sauvegarder avec la partie (JSON pur) ; undefined si le composant n'en expose pas. */
+  saveState() {
+    if (this.faulted || !this.impl.saveState) return undefined;
+    try {
+      const st = this.impl.saveState();
+      return st === undefined ? undefined : JSON.parse(JSON.stringify(st));
+    } catch (err) {
+      this.registry.reportError(this.pluginId, `${this.type}.saveState (${this.entity.name})`, err);
+      return undefined;
+    }
+  }
+  /** Restaure l'état sauvegardé ; appelé par le moteur avant start(). */
+  loadState(state) { if (this.impl.loadState) this._guard('loadState', () => this.impl.loadState(state)); }
   propsChanged(props) {
     this.props = props;
     if (this.impl.onPropsChanged) this._guard('onPropsChanged', () => this.impl.onPropsChanged(props));

@@ -55,16 +55,36 @@ Le code généré passe une analyse statique (pas de réseau, pas de stockage, p
 | E | Parler à un PNJ proche ; sinon faire pivoter la caméra |
 | Q / E | Rotation de la caméra par crans de 45° |
 | R / F | Inclinaison de la caméra |
-| X | Récolter (arbre, rocher, filon), miner une brique volcanique, sinon creuser le terrain |
+| X | Récolter (arbre, rocher, filon), recueillir la gelée d’une eau changée en slime, miner une brique volcanique, sinon creuser le terrain |
 | C | Ouvrir / fermer l’atelier ; puis 1 à 9 pour fabriquer |
 | G | Attaquer avec l’objet en main (épée : dégâts bonus ; baguette : éclair magique) |
 | 1 à 5 | Choisir l’objet en main (atelier fermé) ; un clic sur la barre d’objets fait de même |
 | V | Creuser la case devant soi (terre, sable à mains nues ; pierre, neige avec une pioche) |
+| P | Menu **Partie** : sauvegarder, charger, exporter ; le jeu est en pause tant qu’il est ouvert (Échap ou P pour reprendre) |
 | B | Construire : remonte la case devant soi avec la terre, le sable ou la pierre creusés |
 | K | Panneau des compétences |
+| M | Couper / rétablir le son |
+| N | Monter dans le mécha / en descendre |
+| H | Pouvoir de ton espèce (souffle glacé, noix de coco, coup de langue, terrier, hurlement, rebond, séisme, ralliement) |
+| T maintenu | Rituel de conversion près d’une créature (2,5 s) |
+| J | Panneau de ton peuple : habitants, besoins, tâches, village |
+| Échap maintenu 3 s | Quitter le mode jeu (retour au mode développeur) |
 | F5 | Basculer Play / Edit (Stop restaure la scène d’avant le Play) |
 
-Nager et grimper sont automatiques : tomber dans l’eau fait nager, pousser contre une paroi plus haute qu’une marche fait grimper.
+Nager et grimper sont automatiques : tomber dans l’eau fait nager, pousser contre une paroi plus haute qu’une marche fait grimper. Avec un **bateau** dans l’inventaire, toucher l’eau fait naviguer : on glisse à la surface, plus vite, sans prendre froid dans l’eau glacée ; Espace saute hors du bateau.
+
+Le son démarre au premier geste (toucher, clic ou touche) : c’est une règle des navigateurs, en particulier sur iPad.
+
+### Mode jeu (tablette, enfants)
+
+Le bouton **🎮 Mode jeu** de la barre d’outils lance la partie en plein cadre : l’éditeur, la barre, le journal et le tutoriel disparaissent, F5 et le bouton Play ne font plus rien, et le zoom de la caméra reste dans des limites raisonnables. Le mode jeu reste actif si la page est rechargée (ou ajouter `?jeu=1` à l’adresse).
+
+Pour revenir au mode développeur : **maintenir appuyé 3 secondes** le petit bouton ⚙ au milieu du bord droit (un anneau doré se remplit ; un appui bref ne fait rien), ou maintenir Échap au clavier. Le jeu reste en Play : Stop (F5) ramène à l’édition.
+
+**Zoom bloqué sur iPad** : la page bloque le pincement et le double-tap sur toute l’interface, et les champs de saisie n’agrandissent plus la page. Trois choses restent hors de portée de la page :
+- le **Zoom d’accessibilité** d’iOS (double-tap à trois doigts) : le désactiver dans Réglages → Accessibilité → Zoom ;
+- le zoom de la **page qui contient la démo** quand on pince en dehors du jeu (cadre de l’artifact) ;
+- quitter Safari : pour qu’un enfant reste dans le jeu, utiliser **Accès guidé** (Réglages → Accessibilité → Accès guidé, puis triple-clic sur le bouton latéral).
 
 ### Écran tactile (tablette, téléphone)
 
@@ -81,6 +101,10 @@ Les commandes tactiles s’affichent automatiquement en Play sur un écran tacti
 | ⤓ Creuser, ▤ Bâtir | Creuser (V) et construire (B) devant soi |
 | ⚔ Attaque / ✦ Magie | Attaquer avec l’objet en main (équivalent de G) ; l’icône suit l’objet équipé |
 | Atelier, Compét. | Atelier (C) et compétences (K) ; dans l’atelier, toucher une recette la fabrique |
+| Partie | Menu de sauvegarde (équivalent de P) |
+| ✺ Pouvoir | Pouvoir de ton espèce (H) ; le bouton porte son nom (Souffle, Noix, Terrier…) |
+| ☯ Convertir | Maintenir 2,5 s près d’une créature (T) ; n’apparaît qu’à portée |
+| Peuple | Panneau du peuple (J) : un bouton par tâche pour chaque habitant |
 | ⟲ ⟳ | Rotation de la caméra par crans de 45° |
 | ⤢ | Plein cadre : masque le panneau de l’éditeur pendant le jeu |
 
@@ -129,7 +153,10 @@ Liste des plugins chargés et de leurs réglages, activation/désactivation, rec
 
 | Onglet | Plugin | Contenu |
 |---|---|---|
-| Terrain | terrain | Pinceaux de sculpture, niveau d’eau, générateurs |
+| Terrain | terrain | Monde ouvert (génération), pinceaux de sculpture, eau, cartes simples |
+| Partie | save | Emplacements de sauvegarde, export / import |
+| Météores | meteor | Faire tomber une météorite ou une pluie (en Play) |
+| Son | audio | Volumes, musique par biome, import d’un fichier par son et pour la musique |
 | Monde | world-events | Séisme, éruption, réglages |
 | Studio | studio | Cycles d’animation, archétypes |
 | Guide | guide | Tutoriel interactif et cette notice (sur écran tactile, toucher le titre de la carte déplie l’étape) |
@@ -190,7 +217,7 @@ Un cycle a un nom (ex. `hero_walk`), une liste de cellules de l’atlas sprites 
 
 ### Tuiles
 
-`GRASS_TOP 0`, `GRASS_SIDE 1`, `DIRT 2`, `STONE 3`, `COBBLE 4`, `PLANKS 5`, `BRICK 6`, `CRATE 7`, `WATER 8`, `SAND 9`, `LEAVES 10`, `SNOW 11`, `CUSTOM_1..3 12–14`, `LAVA 15`. Un bloc a trois tuiles : dessus, côté (première rangée de la face), dessous (reste de la face).
+`GRASS_TOP 0`, `GRASS_SIDE 1`, `DIRT 2`, `STONE 3`, `COBBLE 4`, `PLANKS 5`, `BRICK 6`, `CRATE 7`, `WATER 8`, `SAND 9`, `LEAVES 10`, `SNOW 11`, `CUSTOM_1..3 12–14`, `LAVA 15`, `QUICKSAND 16`, `ICE 17`, `MUD 18`, `SLIME 19`, `FOREST_GRASS 20`, `DRY_GRASS 21`, `CAVE_STONE 22`, `WATERFALL 23`. Un bloc a trois tuiles : dessus, côté (première rangée de la face), dessous (reste de la face).
 
 ## 6. Plugins et briques
 
@@ -223,21 +250,25 @@ Chaque brique se règle dans l’Inspecteur. Les valeurs entre parenthèses sont
 
 ### terrain
 
-Terrain sculptable façon Populous, sans brique : il vit dans la scène (`ext.terrain`).
+Monde ouvert sculptable façon Populous, sans brique : il vit dans la scène (`ext.terrain`, format v2 compressé).
 
-- Grille de cellules de 1×1, hauteur par demi-unités (−6 à +20 en y). Chaque cellule est une colonne de blocs ; la tuile dépend de l’altitude (sable, herbe, pierre, neige).
-- **Pinceaux** : ▲ Élever, ▼ Abaisser, ▬ Aplanir (à la hauteur du premier clic), ≈ Lisser, ⛰ Montagne (pic bruité), ≋ Fleuve (creuse sous le niveau d’eau : l’eau apparaît). Réglages Rayon et Force. Maintenir le clic répète l’effet.
-- **Contrainte Populous** : la pente entre deux cellules voisines est limitée à 1 unité, le relief voisin suit le pinceau.
-- **Annuler** : 30 niveaux.
-- **Eau** : toute cellule sous le niveau d’eau reçoit une nappe où l’on nage.
-- **Générer** : Plat, Îles (bruit fractal, graine), Démo ; tailles 24 à 64.
+- **Grille** : cellules de 1×1, jusqu’à 256×256. Hauteur par demi-unités (−6 à +20 en y). Sept couches par cellule : hauteur, biome, surface imposée, eau, liquide (eau ou slime), sol et hauteur de grotte.
+- **Monde ouvert** (onglet Terrain) : taille 32 à 256, graine, « Garder la carte actuelle au centre » (elle reste au milieu, raccordée par un anneau de transition), « Peupler » (faune et flore). **🎲 Graine** tire une graine au hasard. La démo est un monde de 192×192, graine 7.
+- **Ce que génère le monde** : continent bruité, chaînes de montagnes, 8 biomes (plaine, forêt, désert, toundra, marais, montagne, plage, savane), rivières qui descendent vers la mer avec cascades, mares dans les marais, banquise dans la toundra, grottes creusées dans la roche (entrée en pente, salle au bout), sables mouvants dans le désert.
+- **Pinceaux** : ▲ Élever, ▼ Abaisser, ▬ Aplanir (à la hauteur du premier clic), ≈ Lisser, ⛰ Montagne, ≋ Fleuve (creuse sous le niveau d’eau), ◠ Grotte (à la hauteur choisie), ◌ Sable mouvant, 🖌 Matière (herbe, sable, pierre, neige, glace, terre, boue), ◍ Biome. Réglages Rayon et Force ; maintenir le clic répète l’effet.
+- **Contrainte Populous** : la pente entre deux cellules voisines est limitée, le relief voisin suit le pinceau (pas pour les pinceaux de surface et de biome).
+- **Annuler** : 30 niveaux (toutes les couches).
+- **Grottes** : en entrant, la roche au-dessus du joueur s’efface en fondu (coupe) pour qu’on voie dedans ; signaux `terrain:cave-enter` / `terrain:cave-exit`. Creuser (V) dans une grotte agit sur son sol.
+- **Sables mouvants** : on s’y enfonce, on y marche lentement, on n’y saute presque plus, et on perd un demi-cœur toutes les 3,5 s. Sortir par le bord.
+- **Eau** : nappes à niveau, cascades (rideaux animés) là où une rivière tombe. Toute eau peut devenir du **slime** (voir bestiary), qui freine la nage.
+- **Rendu** : le monde est découpé en tronçons de 16×16 dessinés en un appel chacun, seulement s’ils sont dans le champ de la caméra. Les collisions sont lues directement dans la grille (aucune entité par cellule).
 - Les séismes déforment le terrain (service `terrain.perturb`).
 
 ### locomotion
 
 À placer **après** PlayerController sur le joueur.
 
-**Swimmer** — nage. `maxSpeed` (2,8), `floatDepth` (0,35 : profondeur des pieds sous la surface), `buoyancy` (12), `drag` (3,5), `leap` (8 : impulsion pour sortir), `animSwim` (hero_swim). La compétence Natation accélère la nage.
+**Swimmer** — nage et bateau. `maxSpeed` (2,8), `floatDepth` (0,35 : profondeur des pieds sous la surface), `buoyancy` (12), `drag` (3,5), `leap` (8 : impulsion pour sortir), `boatSpeed` (6,5 : vitesse en bateau), `animSwim` (hero_swim). La compétence Natation accélère la nage ; le slime la freine (viscosité 2,6). Avec un objet `bateau` en inventaire, le joueur navigue (état `boat`, bateau visible sous lui) et ne gèle pas.
 
 **Climber** — escalade des parois plus hautes qu’une marche, tant que le joueur pousse vers elles. `speed` (2,4), `onlyTagged` (faux : toute paroi ; vrai : seulement le tag choisi), `tag` (climbable), `topHop` (4 : petit saut au sommet), `animClimb` (hero_climb). La compétence Escalade accélère la montée.
 
@@ -275,7 +306,7 @@ Signaux : `rpg:before-damage` { amount, from, cause, cancel } (modifiable par un
 
 - **Barre d’objets** (sous les cœurs) : tous les outils possédés, l’objet en main encadré. Touches 1 à 5 ou toucher l’icône.
 - **Objet visible en main** : l’épée, la baguette, la pioche ou la hache est dessinée dans la main du héros et suit ses mouvements ; un coup d’estoc l’avance brièvement. Le bouclier est porté en permanence dès qu’il est fabriqué.
-- **Bouclier** : bloque entièrement les coups venus de face (pas pendant une attaque).
+- **Bouclier** : porté au flanc, du côté opposé à l’arme ; il se lève devant le héros à chaque parade. Il bloque entièrement les coups venus de face (pas pendant une attaque).
 - **Baguette** : G lance un éclair magique (portée ~10 m) qui frappe la première créature touchée.
 - **Creuser (V)** : abaisse d’un demi-bloc la case devant soi et rapporte la matière (terre, sable, pierre, neige). Pierre et neige exigent une pioche ; pioche en main = deux fois plus profond.
 - **Construire (B)** : remonte d’un demi-bloc la case devant soi en dépensant terre, sable, pierre ou neige (dans cet ordre).
@@ -284,6 +315,113 @@ Signaux : `rpg:before-damage` { amount, from, cause, cancel } (modifiable par un
 Réglages : `digKey` (KeyV), `buildKey` (KeyB), `mineKey` (KeyX). Service `equipment` : `equipped`, `owned()`, `equip(id)`, `dig()`, `build()`. Signaux : `equipment:changed`, `hero:dig`, `hero:build`, `hero:block`, `hero:bolt-hit`.
 
 Moteur : `entity.attach = { to, offset: [x, y, z], mirror }` attache une entité à une autre au rendu (objet tenu, chapeau, effet).
+
+### save
+
+Sauvegarde de **partie** (à ne pas confondre avec l’export de **scène** de l’éditeur).
+
+- **Ce qui est gardé** : le monde tel qu’il est en jeu (terrain creusé ou bâti, briques posées, créatures restantes et leurs PV, ressources épuisées, position du héros, point de réapparition), l’inventaire, la vie, l’objet en main, l’avancement des scripts et zones, l’état du volcan et des événements. Les compétences sont déjà gardées à part, pour toutes les parties.
+- **Menu Partie** (P en jeu, bouton « Partie » sur iPad) : 3 emplacements + 1 automatique, avec date, cœurs, nombre d’objets et temps de jeu. Effacer demande une deuxième touche (« Sûr ? »). Le jeu est en pause pendant le menu.
+- **Sauvegarde automatique** : toutes les 60 s de jeu (réglage `autosave`, 0 = jamais), et dès que la page passe en arrière-plan (changement d’app sur iPad, onglet fermé). Pas de sauvegarde pendant une mort.
+- **Exporter / Importer** : un fichier `partie-m25d-AAAAMMJJ-HHMM.json`, pour passer d’un appareil à l’autre ou garder une copie.
+- **Depuis l’éditeur** : onglet **Partie**. Charger lance Play ; Stop revient à la scène éditée, intacte.
+
+Réglages : `key` (KeyP), `autosave` (60). Service `save` : `save(emplacement)`, `load(emplacement)`, `read(emplacement)`, `remove(emplacement)`, `capture()`, `restore(données)`, `open()`, `close()`, `toggle()`, `isOpen`, `playTime`.
+
+Pour qu’un plugin garde son état dans la partie : écouter `game:save { state }` (écrire `state.<id>`) et `game:load { state }` (relire). Pour une brique : exposer `saveState()` et `loadState(état)` (voir § 11).
+
+### bestiary
+
+Bestiaire du monde ouvert. Le générateur place les créatures selon le biome ; chacune vit autour de son nid, chasse le joueur à portée, et **dort** au-delà de 48 m (corps figé : 100 créatures ne coûtent que les proches).
+
+| Espèce | Biome | Déplacement | PV (demi-cœurs) | Butin |
+|---|---|---|---|---|
+| Slime | plaine, forêt | sauts | 2 | gelée |
+| Blob | eau | nage (ne sort pas de l’eau) | 3 | gelée |
+| Scorpion | désert | marche | 3 | carapace |
+| Loup | forêt | marche rapide, chasse de loin | 4 | fourrure |
+| Yéti | toundra | marche ; ses coups gèlent | 8 | fourrure ×2 |
+| Crapaud géant | marais | sauts, amphibie | 3 | gelée ×2 |
+| Chauve-souris | grottes | vol | 1 | aile |
+| Crabe | plage | marche, amphibie | 2 | carapace |
+| Golem de pierre | montagne | marche lente, frappe fort | 12 | minerai ×3 |
+| Raptor | météorites | course, en meute | 4 | os |
+| Tricératops | météorites | charge à mi-distance | 12 | corne |
+| T-rex | météorites (rare) | grand, mord de loin | 30 | métal ×4 |
+
+- **Un blob tué dans l’eau** change l’eau autour (rayon 2,6) en **slime** vert. Se placer au bord et appuyer sur X récolte une gelée et rend la case à l’eau.
+- **Cactus** : leur contact pique (un demi-cœur).
+- **Flore générée** : arbres, sapins enneigés, palmiers (bois), rochers (pierre), filons (minerai), buissons, roseaux, champignons lumineux, cactus. Tout ce qui est généré porte le tag `genere` ; regénérer le monde le remplace.
+
+**Creature** — comportement. `species` (slime, blob, scorpion, loup, yeti, crapaud, chauve_souris, crabe, golem, raptor, triceratops, trex), `homeRadius` (rayon d’errance), `aggro` (−1 : valeur de l’espèce), `speed` (0 : valeur de l’espèce). PV, dégâts et butin viennent de la brique Health, qui gagne `damageCause` (hit, ice, lava : la mort qui en résulte).
+
+### meteor
+
+Météorites et dinosaures. En Play, une météorite tombe près du héros à intervalle régulier : bandeau d’alerte et **cercle rouge** au sol (s’en écarter), chute en feu, **cratère**, secousse, puis des **morceaux de météorite** à miner (X, plus vite avec une pioche) qui donnent du **métal**. Souvent, des dinosaures en sortent : raptors en meute, un tricératops qui charge, parfois un T-rex. Un cratère creusé sous le niveau de la mer se remplit d’eau.
+
+Réglages : `interval` (150 s ; 0 = seulement à la demande), `firstDelay` (60 s), `minDistance` / `maxDistance` (9–22 m du héros), `chunks` (3 au minimum), `dinoChance` (0,75), `trex` (vrai), `maxDinos` (10). Onglet Météores : une météorite, une pluie de trois, ou une sans dinosaure. Depuis un scénario : émettre `meteor:call`.
+
+### mecha
+
+Armure mécha. Se fabrique à l’atelier (**Mécha : metal×8 + minerai×4 + bois×4**), puis **N** (ou le bouton tactile **Mécha**) pour monter dedans ou en descendre.
+
+- Le héros, deux fois plus grand, est visible dans le cockpit.
+- Le **blindage** (12 demi-cœurs, jauge bleue sous la barre d’objets) encaisse tous les coups à la place des cœurs.
+- **G** : coup de poing de zone (5 dégâts, rayon 2,2 m) qui frappe toutes les créatures proches.
+- Blindage à zéro : on est éjecté ; il se recharge hors du mécha (1 point toutes les 4 s, après 15 s d’attente).
+- Le mécha ne nage pas : en eau profonde, le pilote saute dehors.
+
+Réglages : `key` (KeyN), `armor`, `punchDamage`, `punchRadius`, `punchCooldown`, `regenTime`, `rechargeDelay`.
+
+### avatar
+
+Choix de l’espèce jouée. Au lancement (Play), une fenêtre propose 8 peuples : humain, yéti, homme-palmier, grenouille, ver de sable, loup, slime, golem (touches 1 à 8, ou au doigt). Le jeu reste en pause tant qu’elle est ouverte. On en change plus tard depuis le panneau du peuple (J → « Changer d’avatar »).
+
+| Espèce | Atout | Pouvoir (H) |
+|---|---|---|
+| Humain | seul à utiliser outils, armes, bouclier, mécha | Ralliement : redonne du lien aux habitants proches |
+| Yéti | +1 cœur, insensible à la glace, frappe fort | Souffle glacé : gèle les créatures devant lui |
+| Homme-palmier | se soigne au soleil sur l’herbe | Noix de coco : projectile à distance |
+| Grenouille | saute ×1,6, nage ×1,7 | Coup de langue : frappe à 2,6 m |
+| Ver de sable | insensible aux sables mouvants | Terrier : 5 s sous terre, intouchable et plus rapide |
+| Loup | le plus rapide (×1,35) | Hurlement : fait fuir les créatures |
+| Slime | rebondit, se soigne dans l’eau changée en slime | Rebond écrasant : dégâts à l’atterrissage |
+| Golem | +2 cœurs, insensible à la lave, lent | Séisme : dégâts tout autour |
+
+Les espèces non humaines attaquent (G) avec leur attaque naturelle et ne tiennent pas d’objet. Le choix est gardé dans la sauvegarde.
+
+Lien direct sans fenêtre de choix : `index.html?avatar=yeti` (identifiants : humain, yeti, palmier, grenouille, ver, loup, slime, golem), combinable avec le mode jeu : `index.html?jeu=1&avatar=golem`.
+
+Réglages : `askAtStart` (proposer le choix), `defaultPeople`, `abilityKey` (KeyH).
+
+### village
+
+Peuples et villages. Le joueur est le **chaman** du peuple de son espèce : il convainc, il ne contraint jamais.
+
+- **Conversion** : près d’une créature (2,8 m), maintenir **T** (ou le bouton tactile **Convertir**, qui n’apparaît qu’à portée) pendant 2,5 s. La créature s’apaise pendant le rituel. Réussite plus probable pour une créature de la même famille et quand ton peuple est heureux (harmonie). **Refus** si la créature est blessée, si tu viens d’attaquer, ou pour un T-rex. Un habitant d’un autre peuple ne vient que s’il y est malheureux.
+- **Habitants** : chacun a un nom, une humeur et trois **besoins** : 🍖 faim, 💤 repos, 💛 lien. Leur moyenne fait la **satisfaction** (+ logement, + tâche préférée de son espèce). Heureux, il travaille plus vite (×1,25) ; malheureux, il ralentit et se plaint (bulles) ; en détresse plus de 45 s, il **quitte le peuple** et redevient sauvage.
+- **Tâches** (panneau J, un bouton par tâche) : libre (te suit tant qu’il n’y a pas de village), bûcheron (bois), mineur (pierre, minerai, métal des météorites), cueilleur (nourriture), guerrier (défend le village), bâtisseur (huttes). Un habitant épuisé refuse de travailler.
+- **Village** : « Fonder le village ici » pose un totem et un feu de camp. Les récoltes vont dans le **stock commun** ; « Donner mes ressources » y verse ton bois, ta pierre, ton minerai, ton métal et ta gelée (→ nourriture). Le bâtisseur élève une **hutte** (6 bois + 3 pierre, 2 lits) quand il manque des lits. Les habitants mangent au stock et dorment dans les huttes.
+- **Lien** : ta présence, ton Ralliement ou ton Hurlement, et la **Fête** (nourriture = nombre d’habitants, 3 au minimum) le font remonter.
+- **Peuples voisins** : au lancement, deux peuples d’autres espèces s’installent à 24–42 m, chacun avec totem, feu, 2 huttes et 4 habitants. Leur chef est le jeu : il répartit les tâches selon leurs besoins et organise des fêtes.
+- **Plusieurs chefs** : chaque peuple a un identifiant et un chef (`player`, `ai`, et `remote` réservé au jeu à distance). Le peuple du joueur s’appelle `joueur` ; les voisins `pnj-<espèce>`.
+
+Briques : **Villager** (`people`, `species`, `name`, `task`, `speed`) et **Totem** (`people`, `chief`, `species`) ; on peut donc poser un village à la main dans l’éditeur. Tout est sauvegardé : habitants, besoins, tâches, huttes, stock, harmonie.
+
+Réglages : `convertKey` (KeyT), `panelKey` (KeyJ), `neighbours` (2, de 0 à 5), `leaveAfter` (45 s).
+
+### kiosk
+
+Mode jeu verrouillé (voir section 2) et garde-fous contre le zoom de page. Réglages : `fullscreen` (demander le plein écran), `guards` (bloquer pincement et double-tap).
+
+### audio
+
+Effets sonores et musique, tout synthétisé dans le navigateur (aucun fichier).
+
+- **Effets** branchés sur les signaux : saut, coup, blessure, monstre vaincu, objet ramassé, récolte, creuser, bâtir, plongeon, bateau, éclair, parade, fabrication, niveau, soin, slime, sable mouvant, séisme, éruption, sauvegarde, entrée de grotte, et une mort par cause (os, lave, gel).
+- **Musique** chiptune générée pour chaque biome, et un thème de grotte ; elle change à la mesure quand on passe d’un biome à l’autre, et ne joue qu’en Play. Elle baisse quand le menu Partie met le jeu en pause.
+- **Importer ses sons** (onglet Son) : ⤓ remplace un effet ou la musique par un fichier (mp3, ogg, wav, m4a ; 8 Mo maximum), ▶ l’écoute, ↺ revient au son intégré. Les fichiers restent sur l’appareil (IndexedDB) d’une visite à l’autre.
+- Réglages : `master` (0,8), `sfx` (0,9), `music` (0,45), `musicOn`, `muted`, `muteKey` (KeyM).
 
 ### studio
 
@@ -318,6 +456,9 @@ Tout passe par le bus : un plugin émet, d’autres écoutent. Jokers : `volcano
 | `scene:changed`, `scene:loaded` | — | moteur, plugins |
 | `scene:serialize` / `scene:deserialize` | `{ ext }` | moteur (données de plugins) |
 | `entity:changed` | `{ entity }` | moteur |
+| `game:save` / `game:load` | `{ state }` : chaque plugin écrit / relit `state.<id>` | save |
+| `game:saved` / `game:loaded` | `{ slot, record }` | save |
+| `game:menu` | `{ open }` | save |
 | `editor:ready`, `editor:select`, `editor:tab`, `editor:tool` | `{ editor }`, `{ entity }`, `{ tab }`, `{ tool }` | éditeur |
 | `render:lines` | `{ lines, overlay, pushBox }` à remplir | moteur (gizmos) |
 | `player:jump`, `player:respawn`, `player:died` | — | joueur, rpg |
@@ -338,6 +479,24 @@ Tout passe par le bus : un plugin émet, d’autres écoutent. Jokers : `volcano
 | `rpg:harvest`, `rpg:harvest-hit` | `{ entity, item, qty }` | rpg |
 | `rpg:xp`, `rpg:levelup` | `{ skill, amount \| level }` | rpg |
 | `rpg:swing`, `rpg:hit`, `rpg:kill`, `rpg:damage` | `{ … }` | rpg |
+| `terrain:generated` | `{ seed, size, stats, spawn }` | terrain |
+| `terrain:cave-enter` / `-exit`, `terrain:quicksand` | `{ entity }` | terrain |
+| `water:liquid-changed` | `{ x, z, kind, cells }` | terrain (eau ↔ slime) |
+| `player:boat-start` / `-end` | `{ entity }` | locomotion |
+| `bestiary:slime-water`, `bestiary:slime-harvest`, `bestiary:populated` | `{ x, z, cells }`, `{ x, z }`, `{ flora, fauna }` | bestiary |
+| `meteor:incoming`, `meteor:fall`, `meteor:impact`, `meteor:dino` | `{ target }`, `{ position, dinos, chunks }`, `{ entity, species }` | meteor |
+| `meteor:call` | `{ target?, dinos? }` | à émettre |
+| `mecha:enter` / `exit` / `punch` / `damage` / `broken` / `step` | `{ entity, armor }`, `{ hits }`, `{ amount, armor }` | mecha |
+| `rpg:before-attack` | `{ entity, cancel }` : un plugin peut prendre l’attaque à son compte | rpg |
+| `kiosk:enter` / `kiosk:exit` | — | kiosk |
+| `avatar:chosen`, `avatar:ability` | `{ id, changed, people }`, `{ id, people }` | avatar |
+| `avatar:rally`, `avatar:howl`, `avatar:pound` | `{ position, radius }` | avatar |
+| `village:ritual`, `village:convert-target` | `{ state: start/cancel, target }`, `{ available }` | village |
+| `village:converted`, `village:convert-failed` | `{ entity, people, species, from }`, `{ target, reason, chance }` | village |
+| `village:founded`, `village:hut`, `village:feast`, `village:task` | `{ people, entity }`, `{ people, entity, roof }`, `{ people, cost }`, `{ people, villager, task }` | village |
+| `village:produced`, `village:ate`, `village:fight` | `{ people, item, villager }`, `{ people }`, `{ people, villager }` | village |
+| `village:left`, `village:neighbours`, `village:panel` | `{ people, name, reason, species }`, `{ count }`, `{ open }` | village |
+| `audio:unlocked`, `audio:music`, `audio:played`, `audio:imported` | `{ theme }`, `{ name, custom }`, `{ key, name }` | audio |
 | `studio:changed`, `studio:placed` | `{ prefab, entity }` | studio |
 | `guide:step`, `guide:done` | `{ id, index }` | guide |
 
@@ -385,6 +544,8 @@ Pioche : bois*2 + minerai*2 -> item pioche 1
 Épée : bois*1 + minerai*3 -> item epee 1
 Bouclier : bois*2 + minerai*1 -> item bouclier 1
 Baguette : bois*1 + minerai*1 + gelee*2 -> item baguette 1
+Bateau : bois*8 + gelee*1 -> item bateau 1
+Mécha : metal*8 + minerai*4 + bois*4 -> item mecha 1
 Plancher : bois*2 -> block PLANKS 1 0.25 1
 Marche : brique*2 -> block BRICK 1 0.5 1
 Mur : brique*4 -> block BRICK 1 1 1
@@ -392,7 +553,7 @@ Passerelle : brique*2 + coin*2 -> block PLANKS 2 0.25 1
 Bloc de lave : brique*6 + coin*3 -> block LAVA 1 1 1
 ```
 
-Objets connus : `bois`, `pierre`, `minerai`, `terre`, `sable`, `neige`, `brique` (volcanique), `coin` (pièces), `gelee` (slimes), `hache`, `pioche`, `epee`, `bouclier`, `baguette`. Seules les 9 premières recettes ont un raccourci clavier ; toutes sont cliquables. Tout nouveau nom d’objet est accepté. Un bloc fabriqué est posé devant le joueur, aligné sur une grille de 0,5, et tagué `crafted`. Le signal `craft:<id>` utilise le nom en minuscules sans accents (`craft:hache`, `craft:bloc-de-lave`).
+Objets connus : `bois`, `pierre`, `minerai`, `terre`, `sable`, `neige`, `brique` (volcanique), `coin` (pièces), `gelee` (slimes), `hache`, `pioche`, `epee`, `bouclier`, `baguette`, `bateau`, `carapace`, `fourrure`, `aile`, `metal` (météorites), `os`, `corne`, `mecha`. Seules les 9 premières recettes ont un raccourci clavier ; toutes sont cliquables. Tout nouveau nom d’objet est accepté. Un bloc fabriqué est posé devant le joueur, aligné sur une grille de 0,5, et tagué `crafted`. Le signal `craft:<id>` utilise le nom en minuscules sans accents (`craft:hache`, `craft:bloc-de-lave`).
 
 ## 10. Services entre plugins
 
@@ -401,16 +562,24 @@ Un service est un objet partagé : `ctx.engine.services.get('nom')`. Il peut êt
 | Service | API principale |
 |---|---|
 | `inventory` | `count(item)`, `add(item, qty)`, `all()`, `banner(texte)` |
-| `terrain` | `heightAt(x, z)`, `cellOf(x, z)`, `raycast(ro, rd)`, `exists` (booléen), `perturb(x, z, rayon, amplitude)` |
-| `water` | `levelAt(x, z)` → hauteur d’eau ou `null` |
-| `skills` | `level(id)`, `xp(id)`, `add(id, xp)`, `list()`, `damagePlayer(n, depuis, cause)`, `strike(pos, rayon, dégâts)`, `heal(n)`, `hp`, `maxHp` (demi-cœurs), `dead` |
+| `terrain` | `heightAt(x, z, y?)` (avec `y` : sol de la grotte si on est dessous), `cellOf(x, z)`, `raycast(ro, rd)`, `exists`, `size`, `perturb(x, z, rayon, amplitude)`, `biomeAt(x, z)`, `surfaceAt(x, z)`, `inCave(x, z, y)`, `generate({ size, seed, preserveScene, populate })`, `crater(x, z, rayon, profondeur)`, `biomes` |
+| `water` | `levelAt(x, z)` → hauteur d’eau ou `null`, `liquidAt(x, z)` → `'eau'`, `'slime'` ou `null`, `viscosity(x, z)`, `isFreezing(x, z)`, `setLiquid(x, z, rayon, 'eau'\|'slime')` → cellules changées |
+| `skills` | `level(id)`, `xp(id)`, `add(id, xp)`, `list()`, `damagePlayer(n, depuis, cause)`, `strike(pos, rayon, dégâts)`, `strikeAll(pos, rayon, dégâts)` (toutes les créatures du rayon), `heal(n)`, `hp`, `maxHp` (demi-cœurs), `dead` |
 | `equipment` | `equipped`, `owned()`, `equip(id)`, `dig()`, `build()` |
-| `terrain` (suite) | `materialAt(x, z)`, `adjustCell(x, z, delta)` |
+| `terrain` (suite) | `materialAt(x, z, y?)`, `adjustCell(x, z, delta, y?)` |
 | `fx` | `burst(position, { count, tile, tint, speed, life, size })` |
 | `world` | `quake(options)`, `eruption()`, `quaking` (booléen) |
 | `studio` | `prefabs()` (liste id/nom/catégorie), `place(id)` (au centre de la caméra) |
 | `guide` | `steps`, `progress()`, `reset()`, `complete(id)` |
 | `touch` | `visible` (commandes affichées), `refresh()` |
+| `world-builder` | `populate(résultat, { replace, movePlayer })`, `clear()`, `spawn(espèce, position, tags)`, `harvestSlime(joueur)`, `species`, `flora` |
+| `meteor` | `call({ target, dinos })`, `shower(n)`, `falling`, `groups` |
+| `mecha` | `active`, `armor`, `owned`, `enter()`, `exit()`, `toggle()` |
+| `kiosk` | `active`, `enter()`, `exit()`, `holdTime` |
+| `avatar` | `id`, `def`, `open`, `cooldown`, `choose(id)`, `openPicker()`, `useAbility()`, `peoples` |
+| `village` | `open`, `canConvert`, `peoples()`, `villagers(peuple)`, `setTask(entité, tâche)`, `found(position)`, `feast()`, `give()`, `convert(cible)`, `settleNeighbours()`, `openPanel()`, `closePanel()`, `toggle()` |
+| `audio` | `play(nom, { volume, rate })`, `unlock()`, `state`, `theme`, `sounds`, `themes`, `import(clé, fichier)`, `reset(clé)`, `hasCustom(clé)` |
+| `save` | `save(emplacement)`, `load(emplacement)`, `read(…)`, `remove(…)`, `capture()`, `restore(données)`, `open()`, `close()`, `toggle()` |
 
 ## 11. Écrire un plugin
 
@@ -448,11 +617,17 @@ export default {
 
 - **Types de propriétés** : `number`, `int`, `bool`, `string`, `text`, `enum` (avec `options`), `color`, `vec3`, `anim` (nom de cycle). L’Inspecteur génère les champs, les valeurs sont validées et bornées.
 - **Instance de brique** : `start()` au lancement du Play, `update(dt)` à chaque frame en Play, `onPropsChanged(props)` quand l’Inspecteur change une valeur, `destroy()` au retrait. Une erreur dans une brique la désactive sans arrêter le moteur.
+- **État de partie** : `saveState()` renvoie l’état à garder (JSON pur : nombres, textes, tableaux, objets) ; `loadState(état)` le relit à la reprise d’une partie, **avant** `start()`. Exemple : un script narratif garde ses règles « once » déjà déclenchées et ne rejoue pas son `start`.
+- **Pause** : `ctx.engine.paused = true` fige le monde ; `engine:update` n’est plus émis tant que dure la pause.
+- **Verrou de mode** : `ctx.engine.modeLocked = true` rend F5 et le bouton Play inopérants (mode jeu).
 - **ctx** : `engine`, `renderer`, `signals`, `input`, `camera`, `physics`, `math`, `registry`, `overlay` (calque HTML du viewport), `settings`, `log(...)`, `on(signal, fn)` (désabonnement automatique au déchargement).
 - **Extensions de l’éditeur** : `ctx.engine.ui.addTab({ id, label, render(panel), onShow })`, `removeTab(id)`, `setViewportTool({ down, move, up, hover, deactivate, cursor })`, `openPixelCell(atlas, cellule)`.
 - **Données de scène** : écoute `scene:serialize` (écrire dans `ext.<id>`) et `scene:deserialize` (relire). Les entités `transient: true` ne sont jamais sauvegardées.
 - **Gizmos** : écoute `render:lines` et ajoute des segments.
-- **Animation** : `entity.runtime.animLock = 'cycle'` reprend la main sur l’animation du joueur ; `entity.runtime.moveState` indique l’état (`swim`, `climb`).
+- **Collisions sans entité** : `ctx.physics.addProvider(fn)` (retourne la fonction de retrait). `fn(minX, minY, minZ, maxX, maxY, maxZ, out, but)` pousse dans `out` les boîtes `{ min, max, owner }` qui touchent la zone ; `but` vaut `'collide'` ou `'ray'`. C’est ainsi que le terrain fournit ses colonnes.
+- **Gros décors statiques** : `ctx.renderer.createBlockLayer()`, `updateBlockLayer(couche, données, nombre, min, max)`, `deleteBlockLayer(couche)` : un lot de blocs dessiné en un appel, écarté s’il sort du champ (boîte `min`/`max`), restauré après une perte de contexte.
+- **Coupe** : `ctx.engine.cutaway = { x, y, z, radius }` efface en fondu ce qui est au-dessus de `y` dans le rayon (grottes, intérieurs) ; `null` pour l’arrêter.
+- **Animation** : `entity.runtime.animLock = 'cycle'` reprend la main sur l’animation du joueur ; `entity.runtime.moveState` indique l’état (`swim`, `climb`, `boat`, `mecha`).
 - **Chargement** : ajoute le chemin dans `FILE_PLUGINS` de `src/main.js`, ou charge-le depuis l’onglet Plugins (URL ou code source). Le mode « watch » recharge à chaud dès que le fichier change.
 - **Plugins générés par IA** : pas d’`import`, pas de `fetch`, pas de stockage navigateur ; tout passe par `ctx`.
 
@@ -470,7 +645,7 @@ export default {
 
 ### Rendu
 
-Résolution interne choisie dans la barre (270 par défaut), largeur déduite du ratio de la fenêtre. Textures filtrées au plus proche. Éclairage hémisphérique + soleil, paliers de lumière, occlusion de contact, brouillard exponentiel. Sprites en billboards cylindriques avec test alpha binaire (pas de tri). Perte du contexte WebGL gérée.
+Résolution interne choisie dans la barre (270 par défaut), largeur déduite du ratio de la fenêtre. Textures filtrées au plus proche. Éclairage hémisphérique + soleil, paliers de lumière, occlusion de contact, brouillard exponentiel. Sprites en billboards cylindriques avec test alpha binaire (pas de tri). Le terrain est dessiné par tronçons de 16×16 (couches de blocs) avec élimination hors champ ; l’eau et les cascades sont animées dans le shader. Perte du contexte WebGL gérée.
 
 ### Modes Edit / Play
 
@@ -485,6 +660,15 @@ Play prend un instantané de la scène, Stop le restaure. Les plugins remettent 
 | La scène d’avant revient | Autosave : bouton Démo de l’onglet Scène pour repartir de zéro |
 | Rien ne se passe au séisme | Les événements n’ont lieu qu’en Play (F5) |
 | Impossible de fabriquer | Ingrédients insuffisants ou pas de place devant le joueur |
+| La conversion échoue toujours | La créature est blessée (attends 20 s sans la frapper), tu viens d’attaquer, ou c’est un T-rex ; un peuple malheureux convainc moins |
+| Un habitant est parti | Il était en détresse : nourris le village (cueilleurs, « Donner mes ressources »), construis des huttes, fais une fête |
+| Pas de fenêtre de choix d’espèce | Partie chargée (l’espèce sauvegardée est reprise), lien `?avatar=…`, ou réglage `askAtStart` décoché |
 | Pas de commandes tactiles | Plugin touch : réglage `mode` sur « toujours » ; elles n’apparaissent qu’en Play |
 | L’IA ne répond pas | Ollama lancé ? `OLLAMA_ORIGINS` contient l’adresse de la page ? |
+| La partie ne se sauvegarde pas | Navigation privée ou stockage plein : exporter la partie en fichier, effacer un emplacement |
+| La page zoome sur iPad et ne revient plus | Pincer pour dézoomer ; désactiver Réglages → Accessibilité → Zoom ; jouer en Mode jeu, idéalement avec Accès guidé |
+| Impossible de quitter le mode jeu | Maintenir 3 s le bouton ⚙ du bord droit (ou Échap) ; un appui bref ne suffit pas, c’est voulu |
+| Pas de son | Toucher l’écran ou appuyer sur une touche une fois (règle des navigateurs) ; vérifier M et l’onglet Son ; sur iPhone, le bouton silencieux coupe aussi le son |
+| Un son importé ne joue pas | Format non lu par ce navigateur (indiqué ⚠ dans l’onglet Son) : convertir en mp3 ou m4a |
+| Le monde est lent | Réduire la taille du monde (onglet Terrain) ou la résolution (barre du haut) |
 | Plugin en erreur | Message dans le journal et l’onglet Plugins ; corriger puis Recharger |

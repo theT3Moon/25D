@@ -1,73 +1,37 @@
-// plugins/terrain.js — Terrain sculptable façon Populous : carte de hauteurs en colonnes de blocs.
+// plugins/terrain.js — Terrain du monde ouvert : sculpture façon Populous, biomes, mer, rivières, cascades,
+// grottes, sables mouvants, glace, liquides (eau / slime).
 //
-// Modèle :
-//   - grille W×D de cellules de 1 unité ; hauteur entière en demi-unités (Int8, -12..40) ; sommet y = h × 0,5
-//   - chaque cellule = 1 bloc « transient » (non sérialisé) de y = base jusqu'au sommet, + 1 nappe d'eau si sommet < niveau d'eau
-//   - les données vivent dans scene.ext.terrain (base64) : sauvegarde, export JSON et Play/Stop les restaurent
-//   - contrainte Populous optionnelle : pente maximale entre voisins, propagée par relaxation (BFS)
-// Services exposés : 'terrain' (hauteurs, sculpture) et 'water' (niveau d'eau en un point).
+// Données : couches par cellule de 1 × 1 (voir src/worldgen.js), sauvegardées dans scene.ext.terrain
+// (hauteurs brutes en base64, autres couches en RLE). Jusqu'à 256 × 256 cellules.
+// Rendu : morceaux de 16 × 16 cellules, chacun une couche de blocs du renderer (createBlockLayer) testée contre le
+//   tronc de vision ; seule la couche d'un morceau modifié est reconstruite. Aucune entité par cellule.
+// Collisions : fournisseur physique à la demande (physics.addProvider) — colonnes de roche, grottes (deux boîtes),
+//   sables mouvants (collision enfoncée), murs invisibles hors carte. Aucune boîte statique stockée.
+// Grottes : quand le joueur est sous un plafond, engine.cutaway retire le « toit » autour de lui (rendu et visée caméra).
+// Services : 'terrain' (hauteurs, sculpture, génération, biomes) et 'water' (niveau, gel, slime, viscosité).
 
-const H_MIN = -12;
-const H_MAX = 40;
-const BASE_Y = -3;
-const TILE = { GRASS_TOP: 0, GRASS_SIDE: 1, DIRT: 2, STONE: 3, WATER: 8, SAND: 9, SNOW: 11 };
+import {
+  H_MIN, H_MAX, WATER_NONE, CHUNK, BIOME, BIOME_NAMES, SURF, SURF_NAMES,
+  fbm, enforceSlope, cellHash, emptyLayers, generateWorld, rleEncode, rleDecode, encodeRaw, decodeRaw,
+} from '../src/worldgen.js';
+
+export { fbm, enforceSlope, generateWorld, BIOME, SURF };
+
+const BASE_Y = -7;
+const MAX_SIZE = 256;
+const TILE = {
+  GRASS_TOP: 0, GRASS_SIDE: 1, DIRT: 2, STONE: 3, WATER: 8, SAND: 9, SNOW: 11,
+  QUICKSAND: 16, ICE: 17, MUD: 18, SLIME: 19, FOREST_GRASS: 20, DRY_GRASS: 21, CAVE_STONE: 22, WATERFALL: 23,
+};
+const QUICKSAND_SINK = 0.62;   // la collision du sable mouvant est enfoncée d'autant sous la surface visible
 
 /* ======================================================================== */
-/* Fonctions pures (exportées pour les tests)                               */
+/* Fonctions pures historiques (tests, compatibilité des scènes v1)          */
 /* ======================================================================== */
-export function encodeHeights(heights) {
-  let bin = '';
-  const u8 = new Uint8Array(heights.buffer, heights.byteOffset, heights.byteLength);
-  for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
-  return btoa(bin);
-}
-
+export function encodeHeights(heights) { return encodeRaw(heights); }
 export function decodeHeights(b64, n) {
-  const bin = atob(b64);
-  const out = new Int8Array(n);
-  for (let i = 0; i < Math.min(n, bin.length); i++) out[i] = (bin.charCodeAt(i) << 24) >> 24;
-  return out;
-}
-
-function hash2(x, z, seed) {
-  let h = (Math.imul(x, 374761393) + Math.imul(z, 668265263) + Math.imul(seed, 2246822519)) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
-/** Bruit de valeur 2D lissé (interpolation smoothstep) + fBm 4 octaves, ∈ [0,1]. */
-export function fbm(x, z, seed) {
-  let amp = 0.5, freq = 1, sum = 0, norm = 0;
-  for (let o = 0; o < 4; o++) {
-    const xf = x * freq, zf = z * freq;
-    const xi = Math.floor(xf), zi = Math.floor(zf);
-    const tx = xf - xi, tz = zf - zi;
-    const sx = tx * tx * (3 - 2 * tx), sz = tz * tz * (3 - 2 * tz);
-    const a = hash2(xi, zi, seed + o), b = hash2(xi + 1, zi, seed + o);
-    const c = hash2(xi, zi + 1, seed + o), d = hash2(xi + 1, zi + 1, seed + o);
-    sum += amp * ((a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sz);
-    norm += amp;
-    amp *= 0.5;
-    freq *= 2;
-  }
-  return sum / norm;
-}
-
-/** Relaxation de pente : aucun voisin 4-connexe ne diffère de plus de maxStep (propagation depuis les cellules modifiées). */
-export function enforceSlope(heights, w, d, seeds, maxStep, pinned = null) {
-  const queue = Array.from(seeds);
-  let guard = w * d * 8;
-  while (queue.length && guard-- > 0) {
-    const i = queue.shift();
-    const x = i % w, z = (i / w) | 0;
-    const hi = heights[i];
-    const nb = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, z > 0 ? i - w : -1, z < d - 1 ? i + w : -1];
-    for (const j of nb) {
-      if (j < 0 || (pinned && pinned.has(j))) continue;
-      const hj = heights[j];
-      if (hj > hi + maxStep) { heights[j] = hi + maxStep; queue.push(j); } else if (hj < hi - maxStep) { heights[j] = hi - maxStep; queue.push(j); }
-    }
-  }
+  const u8 = decodeRaw(b64, n);
+  return new Int8Array(u8.buffer, 0, n);
 }
 
 /** Hauteurs de la scène de démo : plaine centrale, étang, rivière en gorge vers le nord, cordillère enneigée. */
@@ -79,7 +43,7 @@ export function demoHeights(w, d, x0, z0, seed = 7) {
       let v = 0;
       const m = Math.max(Math.abs(x), Math.abs(z)) - 12;
       if (m > 0) v = Math.round(m * 2.4 + fbm(x * 0.35, z * 0.35, seed) * 4);
-      const peak = 17 - Math.hypot(x + 14, z + 14) * 3.2;            // pic enneigé nord-ouest
+      const peak = 17 - Math.hypot(x + 14, z + 14) * 3.2;
       if (peak > v) v = Math.round(peak);
       const inPond = x > 4 && x < 8 && z > -8 && z < -4;
       const inRiver = x > 5 && x < 7 && z <= -8;
@@ -90,8 +54,38 @@ export function demoHeights(w, d, x0, z0, seed = 7) {
   return h;
 }
 
+/**
+ * Apparence d'une colonne : tuiles (dessus, côté, dessous) et matière, d'après la surface imposée,
+ * le biome et l'altitude. Pure : exportée pour les tests.
+ */
+export function surfaceLook(h, biome, surf, seaLevel = -0.25) {
+  const top = h * 0.5;
+  switch (surf) {
+    case SURF.HERBE: return [TILE.GRASS_TOP, TILE.GRASS_SIDE, TILE.DIRT, 'terre'];
+    case SURF.SABLE: return [TILE.SAND, TILE.SAND, TILE.SAND, 'sable'];
+    case SURF.PIERRE: return [TILE.STONE, TILE.STONE, TILE.STONE, 'pierre'];
+    case SURF.NEIGE: return [TILE.SNOW, TILE.STONE, TILE.STONE, 'neige'];
+    case SURF.GLACE: return [TILE.ICE, TILE.ICE, TILE.STONE, 'neige'];
+    case SURF.SABLE_MOUVANT: return [TILE.QUICKSAND, TILE.SAND, TILE.SAND, 'sable'];
+    case SURF.TERRE: return [TILE.DIRT, TILE.DIRT, TILE.DIRT, 'terre'];
+    case SURF.BOUE: return [TILE.MUD, TILE.DIRT, TILE.DIRT, 'terre'];
+    default: break;
+  }
+  if (top < seaLevel) return biome === BIOME.MARAIS ? [TILE.MUD, TILE.DIRT, TILE.DIRT, 'terre'] : [TILE.SAND, TILE.SAND, TILE.SAND, 'sable'];
+  if (top >= 6) return [TILE.SNOW, TILE.STONE, TILE.STONE, 'neige'];
+  if (top >= 3) return [TILE.STONE, TILE.STONE, TILE.STONE, 'pierre'];
+  switch (biome) {
+    case BIOME.FORET: return [TILE.FOREST_GRASS, TILE.GRASS_SIDE, TILE.DIRT, 'terre'];
+    case BIOME.DESERT: case BIOME.PLAGE: return [TILE.SAND, TILE.SAND, TILE.SAND, 'sable'];
+    case BIOME.TOUNDRA: return [TILE.SNOW, TILE.DIRT, TILE.STONE, 'neige'];
+    case BIOME.MARAIS: return [TILE.MUD, TILE.DIRT, TILE.DIRT, 'terre'];
+    case BIOME.SAVANE: return [TILE.DRY_GRASS, TILE.DIRT, TILE.DIRT, 'terre'];
+    default: return [TILE.GRASS_TOP, TILE.GRASS_SIDE, TILE.DIRT, 'terre'];
+  }
+}
+
 /* ======================================================================== */
-/* État du service                                                          */
+/* État                                                                     */
 /* ======================================================================== */
 let T = null;
 
@@ -107,112 +101,263 @@ const el = (doc, tag, props = {}, ...kids) => {
   return e;
 };
 
-function tilesFor(h) {
-  const top = h * 0.5;
-  if (top < 0) return [TILE.SAND, TILE.SAND, TILE.SAND];
-  if (top >= 6) return [TILE.SNOW, TILE.STONE, TILE.STONE];
-  if (top >= 3) return [TILE.STONE, TILE.STONE, TILE.STONE];
-  return [TILE.GRASS_TOP, TILE.GRASS_SIDE, TILE.DIRT];
-}
-
-/** Matière associée à une hauteur (mêmes seuils que tilesFor). */
-function materialOf(h) {
-  const top = h * 0.5;
-  if (top < 0) return 'sable';
-  if (top >= 6) return 'neige';
-  if (top >= 3) return 'pierre';
-  return 'terre';
-}
-
-function cellCenter(i) {
-  return [T.x0 + (i % T.w) + 0.5, T.z0 + Math.floor(i / T.w) + 0.5];
-}
-
+const has = () => !!(T && T.heights);
 function cellOf(x, z) {
-  if (!T) return -1;
+  if (!has()) return -1;
   const i = Math.floor(x - T.x0), j = Math.floor(z - T.z0);
   if (i < 0 || j < 0 || i >= T.w || j >= T.d) return -1;
   return j * T.w + i;
 }
+function cellCenter(i) { return [T.x0 + (i % T.w) + 0.5, T.z0 + Math.floor(i / T.w) + 0.5]; }
 
-function heightAt(x, z) {
+/** Sous un plafond de grotte à la hauteur y ? */
+function inCave(i, y) {
+  if (i < 0 || !T.caveGap[i]) return false;
+  return y !== undefined && y !== null && y < (T.caveFloor[i] + T.caveGap[i]) * 0.5 - 0.05;
+}
+
+/** Hauteur du sol utile : sommet de la colonne, ou sol de la grotte si y (pieds, caméra) est sous son plafond. */
+function heightAt(x, z, y) {
   const i = cellOf(x, z);
-  return i < 0 ? null : T.heights[i] * 0.5;
+  if (i < 0) return null;
+  return inCave(i, y) ? T.caveFloor[i] * 0.5 : T.heights[i] * 0.5;
 }
 
-/** Met à jour le bloc d'une cellule (et sa nappe d'eau) sans passer par notifyChanged : coût O(1). */
-function syncCell(i) {
-  const { engine, physics } = T.ctx;
-  const col = T.cols[i];
-  const top = T.heights[i] * 0.5;
-  const bottom = BASE_Y;
-  const hgt = Math.max(0.1, top - bottom);
-  const [cx, cz] = cellCenter(i);
-  col.position[0] = cx; col.position[1] = top - hgt / 2; col.position[2] = cz;
-  col.size[0] = 1; col.size[1] = hgt; col.size[2] = 1;
-  const t = tilesFor(T.heights[i]);
-  col.tiles[0] = t[0]; col.tiles[1] = t[1]; col.tiles[2] = t[2];
-  col.getBounds(T.bmin, T.bmax);
-  physics.setStatic(col.id, T.bmin, T.bmax, col);
+/** Niveau d'eau d'une cellule (rivière, mare, mer), ou null. */
+function waterLevelOf(i) {
+  if (i < 0) return null;
+  if (T.water[i] !== WATER_NONE) return T.water[i] * 0.5;
+  if (T.heights[i] * 0.5 < T.waterLevel - 0.01 && T.surf[i] !== SURF.GLACE) return T.waterLevel;
+  return null;
+}
 
-  const wet = top < T.waterLevel - 0.01;
-  let water = T.waters.get(i);
-  if (wet && !water) {
-    water = engine.createEntity({
-      kind: 'block', transient: true, name: `eau_${i}`, tags: ['water'], solid: false,
-      position: [cx, T.waterLevel - 0.03, cz], size: [1, 0.06, 1], tiles: [TILE.WATER, TILE.WATER, TILE.WATER], tint: '#bcd6ff',
-    });
-    T.waters.set(i, water);
-  } else if (!wet && water) {
-    engine.removeEntity(water);
-    T.waters.delete(i);
-  } else if (water) {
-    water.position[1] = T.waterLevel - 0.03;
+/* ======================================================================== */
+/* Morceaux (rendu)                                                          */
+/* ======================================================================== */
+const STRIDE = 13;
+
+function chunkOfCell(i) {
+  const ci = Math.floor((i % T.w) / CHUNK), cj = Math.floor(Math.floor(i / T.w) / CHUNK);
+  return cj * T.cw + ci;
+}
+
+function markCell(i) {
+  T.dirty.add(chunkOfCell(i));
+  // Une cascade dépend de l'eau des voisins : un bord de morceau touche aussi le morceau d'à côté.
+  const x = i % T.w, z = Math.floor(i / T.w);
+  if (x % CHUNK === 0 && x > 0) T.dirty.add(chunkOfCell(i - 1));
+  if (x % CHUNK === CHUNK - 1 && x < T.w - 1) T.dirty.add(chunkOfCell(i + 1));
+  if (z % CHUNK === 0 && z > 0) T.dirty.add(chunkOfCell(i - T.w));
+  if (z % CHUNK === CHUNK - 1 && z < T.d - 1) T.dirty.add(chunkOfCell(i + T.w));
+}
+
+function markAll() { for (let c = 0; c < T.cw * T.cd; c++) T.dirty.add(c); }
+
+function tintOf(i, base) {
+  // Variation ±5 % par cellule (lisibilité de la grille sans quadrillage).
+  const k = 0.95 + cellHash(i, 3, 11) * 0.05;
+  return [base[0] * k, base[1] * k, base[2] * k];
+}
+
+const WHITE = [1, 1, 1];
+const SLIME_TINT = [0.85, 1, 0.8];
+const WATER_TINT = [0.74, 0.84, 1];
+const CAVE_TINT = [0.7, 0.68, 0.76];
+
+function buildChunk(c) {
+  const ci = c % T.cw, cj = Math.floor(c / T.cw);
+  const i0 = ci * CHUNK, j0 = cj * CHUNK;
+  const i1 = Math.min(T.w, i0 + CHUNK), j1 = Math.min(T.d, j0 + CHUNK);
+  const ch = T.chunks[c];
+  const cells = (i1 - i0) * (j1 - j0);
+  const need = cells * 6 * STRIDE;
+  if (!ch.data || ch.data.length < need) ch.data = new Float32Array(need);
+  const d = ch.data;
+  let n = 0;
+  let maxY = BASE_Y + 1;
+  const push = (x, y, z, sx, sy, sz, t0, t1, t2, tint, a = 1) => {
+    const o = n * STRIDE;
+    d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = sx; d[o + 4] = sy; d[o + 5] = sz;
+    d[o + 6] = t0; d[o + 7] = t1; d[o + 8] = t2; d[o + 9] = tint[0]; d[o + 10] = tint[1]; d[o + 11] = tint[2]; d[o + 12] = a;
+    n++;
+    if (y + sy / 2 > maxY) maxY = y + sy / 2;
+  };
+  for (let j = j0; j < j1; j++) {
+    for (let i = i0; i < i1; i++) {
+      const k = j * T.w + i;
+      const x = T.x0 + i + 0.5, z = T.z0 + j + 0.5;
+      const top = T.heights[k] * 0.5;
+      const look = surfaceLook(T.heights[k], T.biome[k], T.surf[k], T.waterLevel);
+      const tint = tintOf(k, WHITE);
+      if (T.caveGap[k] > 0) {
+        const floor = T.caveFloor[k] * 0.5, roof = (T.caveFloor[k] + T.caveGap[k]) * 0.5;
+        push(x, (BASE_Y + floor) / 2, z, 1, Math.max(0.05, floor - BASE_Y), 1, TILE.CAVE_STONE, TILE.STONE, TILE.STONE, tintOf(k, CAVE_TINT));
+        if (top > roof) push(x, (roof + top) / 2, z, 1, top - roof, 1, look[0], look[1], TILE.CAVE_STONE, tint);
+      } else {
+        push(x, (BASE_Y + top) / 2, z, 1, Math.max(0.05, top - BASE_Y), 1, look[0], look[1], look[2], tint);
+      }
+      const wl = waterLevelOf(k);
+      if (wl !== null && wl > top) {
+        const slime = T.liquid[k] === 1;
+        const wt = slime ? TILE.SLIME : TILE.WATER;
+        push(x, wl - 0.03, z, 1, 0.06, 1, wt, wt, wt, slime ? SLIME_TINT : WATER_TINT, 2);
+        // Cascades : rideau d'eau animé là où la surface descend d'au moins une demi-unité vers un voisin.
+        for (let q = 0; q < 4; q++) {
+          const ni = i + (q === 0 ? -1 : q === 1 ? 1 : 0), nj = j + (q === 2 ? -1 : q === 3 ? 1 : 0);
+          if (ni < 0 || nj < 0 || ni >= T.w || nj >= T.d) continue;
+          const nk = nj * T.w + ni;
+          const nwl = waterLevelOf(nk);
+          if (nwl === null || wl - nwl < 0.5) continue;
+          const h = wl - nwl;
+          const ex = x + (q === 0 ? -0.5 : q === 1 ? 0.5 : 0), ez = z + (q === 2 ? -0.5 : q === 3 ? 0.5 : 0);
+          const along = q < 2;
+          push(ex + (q === 0 ? -0.04 : q === 1 ? 0.04 : 0), nwl + h / 2, ez + (q === 2 ? -0.04 : q === 3 ? 0.04 : 0),
+            along ? 0.08 : 1, h, along ? 1 : 0.08, TILE.WATERFALL, TILE.WATERFALL, TILE.WATERFALL, slime ? SLIME_TINT : WHITE, 2);
+        }
+      }
+    }
   }
-  engine.blocksDirty = true;
+  ch.count = n;
+  T.ctx.renderer.updateBlockLayer(ch.layer, d, n,
+    [T.x0 + i0, BASE_Y, T.z0 + j0], [T.x0 + i1, maxY + 0.2, T.z0 + j1]);
 }
 
-function destroyTerrain() {
+function flushChunks() {
+  if (!has() || T.dirty.size === 0) return;
+  for (const c of T.dirty) if (T.chunks[c]) buildChunk(c);
+  T.dirty.clear();
+}
+
+function destroyChunks() {
   if (!T) return;
-  const { engine } = T.ctx;
-  for (const c of T.cols) if (c) engine.removeEntity(c);
-  for (const w of T.waters.values()) engine.removeEntity(w);
-  T.cols = [];
-  T.waters.clear();
+  for (const ch of T.chunks) if (ch && ch.layer) T.ctx.renderer.deleteBlockLayer(ch.layer);
+  T.chunks = [];
+  T.dirty.clear();
 }
 
 function buildTerrain() {
-  if (!T || !T.heights) return;
-  destroyTerrain();
-  const { engine } = T.ctx;
-  T.cols = new Array(T.w * T.d);
-  for (let i = 0; i < T.cols.length; i++) {
-    T.cols[i] = engine.createEntity({
-      kind: 'block', transient: true, name: `terrain_${i}`, tags: ['terrain', 'climbable'],
-      position: [0, 0, 0], size: [1, 1, 1], tiles: [0, 1, 2],
-    });
-  }
-  for (let i = 0; i < T.cols.length; i++) syncCell(i);
+  destroyChunks();
+  if (!has()) return;
+  T.cw = Math.ceil(T.w / CHUNK);
+  T.cd = Math.ceil(T.d / CHUNK);
+  T.chunks = [];
+  for (let c = 0; c < T.cw * T.cd; c++) T.chunks.push({ layer: T.ctx.renderer.createBlockLayer(), data: null, count: 0 });
+  markAll();
+  flushChunks();
   T.ctx.signals.emit('terrain:built', { w: T.w, d: T.d });
 }
 
+/* ======================================================================== */
+/* Collisions à la demande                                                   */
+/* ======================================================================== */
+const POOL = 16384;
+function makePool() {
+  const p = new Array(POOL);
+  for (let k = 0; k < POOL; k++) p[k] = { id: -1, owner: null, stamp: 0, min: new Float32Array(3), max: new Float32Array(3) };
+  return p;
+}
+
+function provide(minX, minY, minZ, maxX, maxY, maxZ, out, purpose) {
+  if (!has()) return;
+  const i0 = Math.floor(minX - T.x0), i1 = Math.floor(maxX - T.x0);
+  const j0 = Math.floor(minZ - T.z0), j1 = Math.floor(maxZ - T.z0);
+  const cut = purpose === 'ray' ? T.cut : null;
+  const emit = (x0, y0, z0, x1, y1, z1, owner) => {
+    if (cut && y1 > cut.y && Math.hypot((x0 + x1) / 2 - cut.x, (z0 + z1) / 2 - cut.z) < cut.radius) {
+      if (y0 >= cut.y) return;
+      y1 = cut.y;                                // la caméra voit à travers le toit découpé
+    }
+    if (!(x1 > minX && x0 < maxX && y1 > minY && y0 < maxY && z1 > minZ && z0 < maxZ)) return;
+    const b = T.pool[T.poolHead];
+    T.poolHead = (T.poolHead + 1) % POOL;
+    b.min[0] = x0; b.min[1] = y0; b.min[2] = z0; b.max[0] = x1; b.max[1] = y1; b.max[2] = z1;
+    b.owner = owner;
+    out.push(b);
+  };
+  for (let j = j0; j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) {
+      const x = T.x0 + i, z = T.z0 + j;
+      if (i < 0 || j < 0 || i >= T.w || j >= T.d) {
+        if (purpose !== 'ray') emit(x, BASE_Y, z, x + 1, 30, z + 1, T.edgeOwner); // bord du monde
+        continue;
+      }
+      const k = j * T.w + i;
+      const top = T.heights[k] * 0.5;
+      const sink = T.surf[k] === SURF.SABLE_MOUVANT ? QUICKSAND_SINK : 0;
+      if (T.caveGap[k] > 0) {
+        const floor = T.caveFloor[k] * 0.5, roof = (T.caveFloor[k] + T.caveGap[k]) * 0.5;
+        emit(x, BASE_Y, z, x + 1, floor, z + 1, T.owner);
+        if (top > roof) emit(x, roof, z, x + 1, top, z + 1, T.owner);
+      } else {
+        emit(x, BASE_Y, z, x + 1, top - sink, z + 1, T.owner);
+      }
+    }
+  }
+}
+
+/* ======================================================================== */
+/* Données                                                                  */
+/* ======================================================================== */
+function allocLayers(w, d) {
+  T.w = w; T.d = d;
+  Object.assign(T, emptyLayers(w, d));
+}
+
 function setData(data) {
-  T.w = Math.max(4, Math.min(96, data.w | 0 || 32));
-  T.d = Math.max(4, Math.min(96, data.d | 0 || 32));
-  T.x0 = Number.isFinite(data.x0) ? data.x0 : -T.w / 2;
-  T.z0 = Number.isFinite(data.z0) ? data.z0 : -T.d / 2;
+  const w = Math.max(4, Math.min(MAX_SIZE, data.w | 0 || 32));
+  const d = Math.max(4, Math.min(MAX_SIZE, data.d | 0 || 32));
+  allocLayers(w, d);
+  T.x0 = Number.isFinite(data.x0) ? data.x0 : -w / 2;
+  T.z0 = Number.isFinite(data.z0) ? data.z0 : -d / 2;
   T.waterLevel = Number.isFinite(data.waterLevel) ? data.waterLevel : -0.25;
-  const n = T.w * T.d;
+  const n = w * d;
   if (data.heights) T.heights = decodeHeights(data.heights, n);
-  else if (data.preset === 'demo') T.heights = demoHeights(T.w, T.d, T.x0, T.z0);
-  else T.heights = new Int8Array(n);
+  else if (data.preset === 'demo') T.heights = demoHeights(w, d, T.x0, T.z0);
+  const rd = (key, Ctor) => {
+    if (typeof data[key] !== 'string') return null;
+    const u8 = rleDecode(data[key], n);
+    return Ctor === Int8Array ? new Int8Array(u8.buffer, 0, n) : u8;
+  };
+  T.biome = rd('biome', Uint8Array) || T.biome;
+  T.surf = rd('surf', Uint8Array) || T.surf;
+  T.water = rd('water', Int8Array) || T.water;
+  T.liquid = rd('liquid', Uint8Array) || T.liquid;
+  T.caveFloor = rd('caveFloor', Int8Array) || T.caveFloor;
+  T.caveGap = rd('caveGap', Uint8Array) || T.caveGap;
+  T.genSeed = data.seed ?? null;
 }
 
 function serializeData() {
-  return { w: T.w, d: T.d, x0: T.x0, z0: T.z0, waterLevel: T.waterLevel, heights: encodeHeights(T.heights) };
+  const u8 = (a) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+  return {
+    v: 2, w: T.w, d: T.d, x0: T.x0, z0: T.z0, waterLevel: T.waterLevel, seed: T.genSeed,
+    heights: encodeHeights(T.heights),
+    biome: rleEncode(T.biome), surf: rleEncode(T.surf), water: rleEncode(u8(T.water)),
+    liquid: rleEncode(T.liquid), caveFloor: rleEncode(u8(T.caveFloor)), caveGap: rleEncode(T.caveGap),
+  };
 }
 
-/** Applique une fonction de modification aux cellules d'un disque ; retourne les indices touchés. */
+function snapshot() {
+  return {
+    heights: T.heights.slice(), surf: T.surf.slice(), water: T.water.slice(), liquid: T.liquid.slice(),
+    caveFloor: T.caveFloor.slice(), caveGap: T.caveGap.slice(), biome: T.biome.slice(),
+  };
+}
+function pushHistory() {
+  T.undo.push(snapshot());
+  if (T.undo.length > 20) T.undo.shift();
+}
+
+/** Cohérence après une modification de hauteur : une grotte dont le toit est percé s'ouvre, l'eau couverte disparaît. */
+function normalizeCell(i) {
+  if (T.caveGap[i] > 0 && T.heights[i] <= T.caveFloor[i] + T.caveGap[i]) {
+    T.heights[i] = Math.min(T.heights[i], T.caveFloor[i]);
+    T.caveGap[i] = 0;
+  }
+  if (T.water[i] !== WATER_NONE && T.heights[i] >= T.water[i]) T.water[i] = WATER_NONE;
+}
+
+/** Applique une fonction aux hauteurs d'un disque ; retourne les indices touchés. */
 function applyDisc(cx, cz, radius, fn) {
   const touched = [];
   const r = Math.max(0.5, radius);
@@ -224,28 +369,43 @@ function applyDisc(cx, cz, radius, fn) {
       if (dist > r) continue;
       const idx = j * T.w + i;
       const before = T.heights[idx];
-      const next = Math.max(H_MIN, Math.min(H_MAX, Math.round(fn(before, dist / r, x, z))));
+      const next = Math.max(H_MIN, Math.min(H_MAX, Math.round(fn(before, dist / r, x, z, idx))));
       if (next !== before) { T.heights[idx] = next; touched.push(idx); }
     }
   }
   return touched;
 }
 
-function commit(touched) {
+/** Parcourt un disque sans toucher aux hauteurs (peinture de couches) ; fn renvoie false si rien n'a changé. */
+function forDisc(cx, cz, radius, fn) {
+  const touched = [];
+  const r = Math.max(0.5, radius);
+  for (let j = Math.floor(cz - T.z0 - r); j <= Math.ceil(cz - T.z0 + r); j++) {
+    for (let i = Math.floor(cx - T.x0 - r); i <= Math.ceil(cx - T.x0 + r); i++) {
+      if (i < 0 || j < 0 || i >= T.w || j >= T.d) continue;
+      if (Math.hypot(T.x0 + i + 0.5 - cx, T.z0 + j + 0.5 - cz) > r) continue;
+      const k = j * T.w + i;
+      if (fn(k) !== false) touched.push(k);
+    }
+  }
+  return touched;
+}
+
+function commit(touched, { slope = true } = {}) {
   if (!touched.length) return;
   const set = new Set(touched);
-  if (T.populous) {
+  if (slope && T.populous) {
     const before = T.heights.slice();
     enforceSlope(T.heights, T.w, T.d, touched, T.maxStep, set);
     for (let i = 0; i < T.heights.length; i++) if (T.heights[i] !== before[i]) set.add(i);
   }
-  for (const i of set) syncCell(i);
+  for (const i of set) { normalizeCell(i); markCell(i); }
   T.ctx.signals.emit('terrain:edited', { cells: set.size });
 }
 
 /** Ray-march sur la carte de hauteurs puis dichotomie (précision ~1 cm). */
-function raycast(o, d, maxDist = 160) {
-  if (!T || !T.heights) return null;
+function raycast(o, d, maxDist = 220) {
+  if (!has()) return null;
   const below = (t) => {
     const x = o[0] + d[0] * t, z = o[2] + d[2] * t;
     const h = heightAt(x, z);
@@ -261,6 +421,37 @@ function raycast(o, d, maxDist = 160) {
     prev = t;
   }
   return null;
+}
+
+/* ======================================================================== */
+/* Génération du monde ouvert                                                */
+/* ======================================================================== */
+/** Génère et installe un monde ; la flore et la faune sont créées par le service 'world-builder' s'il existe. */
+function generate({ size = 192, seed = 7, preserveScene = true, populate = true, history = true } = {}) {
+  const w = Math.max(32, Math.min(MAX_SIZE, size | 0)), d = w;
+  const x0 = -w / 2, z0 = -d / 2;
+  let preserve = null;
+  if (preserveScene && has()) {
+    // Conserve la carte actuelle (ou sa partie centrale) au milieu du nouveau monde.
+    const pw = Math.min(T.w, w - 16), pd = Math.min(T.d, d - 16);
+    const ox = Math.floor((T.w - pw) / 2), oz = Math.floor((T.d - pd) / 2);
+    const heights = new Int8Array(pw * pd);
+    for (let j = 0; j < pd; j++) for (let i = 0; i < pw; i++) heights[j * pw + i] = T.heights[(j + oz) * T.w + (i + ox)];
+    preserve = { x0: T.x0 + ox, z0: T.z0 + oz, w: pw, d: pd, heights };
+  }
+  const res = generateWorld({ w, d, x0, z0, seed, seaLevel: T.waterLevel, preserve });
+  if (has() && history) pushHistory();
+  allocLayers(w, d);
+  T.x0 = x0; T.z0 = z0;
+  Object.assign(T, res.layers);
+  T.genSeed = seed;
+  buildTerrain();
+  const builder = T.ctx.engine.services.get('world-builder');
+  if (populate && builder) builder.populate(res, { replace: true });
+  T.ctx.signals.emit('terrain:generated', { seed, size: w, stats: res.stats, spawn: res.spawn });
+  T.ctx.signals.emit('terrain:edited', { cells: w * d });
+  T.ctx.signals.emit('scene:changed', { terrain: true });
+  return res;
 }
 
 /* ======================================================================== */
@@ -298,12 +489,30 @@ const BRUSHES = {
       return applyDisc(p[0], p[2], Math.max(0.8, s.radius * 0.6), (h) => Math.min(h, bed));
     },
   },
+  cave: {
+    label: '◠ Grotte', repeat: true, layer: true,
+    apply: (p, s) => {
+      const floor = Math.round(T.caveLevel * 2);
+      return forDisc(p[0], p[2], Math.max(0.8, s.radius * 0.6), (k) => {
+        if (T.heights[k] < floor + 6 || (T.caveGap[k] && T.caveFloor[k] === floor)) return false; // ≥ 3 unités de roche
+        T.caveFloor[k] = floor; T.caveGap[k] = 4;
+        return true;
+      });
+    },
+  },
+  quicksand: {
+    label: '◌ Sable mouvant', repeat: true, layer: true,
+    apply: (p, s) => forDisc(p[0], p[2], s.radius, (k) => { if (T.surf[k] === SURF.SABLE_MOUVANT) return false; T.surf[k] = SURF.SABLE_MOUVANT; return true; }),
+  },
+  paint: {
+    label: '🖌 Matière', repeat: true, layer: true,
+    apply: (p, s) => forDisc(p[0], p[2], s.radius, (k) => { if (T.surf[k] === T.paintSurf) return false; T.surf[k] = T.paintSurf; return true; }),
+  },
+  biome: {
+    label: '◍ Biome', repeat: true, layer: true,
+    apply: (p, s) => forDisc(p[0], p[2], s.radius, (k) => { if (T.biome[k] === T.paintBiome && T.surf[k] === SURF.AUTO) return false; T.biome[k] = T.paintBiome; T.surf[k] = SURF.AUTO; return true; }),
+  },
 };
-
-function pushHistory() {
-  T.undo.push(T.heights.slice());
-  if (T.undo.length > 30) T.undo.shift();
-}
 
 function makeTool(brushId) {
   const brush = BRUSHES[brushId];
@@ -316,12 +525,12 @@ function makeTool(brushId) {
   const stroke = (p) => {
     if (!p) return;
     T.hover = p;
-    commit(brush.apply(p, T.brush, st));
+    commit(brush.apply(p, T.brush, st), { slope: !brush.layer });
   };
   return {
     cursor: 'crosshair',
     down(ev) {
-      if (!T.heights) return;
+      if (!has()) return;
       const p = hitFrom(ev);
       if (!p) return;
       pushHistory();
@@ -374,25 +583,42 @@ function renderTab(panel) {
     inp.addEventListener('input', () => { T.brush[key] = Number(inp.value); out.textContent = inp.value; });
     return el(doc, 'div', { class: 'field' }, el(doc, 'label', { class: 'field-label', text: label }), el(doc, 'div', { class: 'btn-row' }, inp, out));
   };
+  const select = (names, value, onChange) => {
+    const s = el(doc, 'select', { class: 'input' }, ...names.map((n, k) => el(doc, 'option', { value: k, text: n })));
+    s.value = String(value);
+    s.addEventListener('change', () => onChange(Number(s.value)));
+    return s;
+  };
+  const field = (label, input) => el(doc, 'div', { class: 'field' }, el(doc, 'label', { class: 'field-label', text: label }), input);
   const water = el(doc, 'input', { type: 'number', step: '0.25', class: 'input' });
   water.value = String(T.waterLevel);
   water.addEventListener('change', () => {
-    if (!T.heights) return;
+    if (!has()) return;
     T.waterLevel = Number(water.value) || 0;
-    for (let i = 0; i < T.heights.length; i++) syncCell(i);
+    markAll();
     T.ctx.signals.emit('scene:changed', { terrain: true });
   });
+  const caveLevel = el(doc, 'input', { type: 'number', step: '0.5', class: 'input' });
+  caveLevel.value = String(T.caveLevel);
+  caveLevel.addEventListener('change', () => { T.caveLevel = Number(caveLevel.value) || 0; });
   const populous = el(doc, 'input', { type: 'checkbox' });
   populous.checked = T.populous;
   populous.addEventListener('change', () => { T.populous = populous.checked; });
-  const seed = el(doc, 'input', { type: 'number', class: 'input', value: '7' });
-  const size = el(doc, 'select', { class: 'input' }, ...[24, 32, 48, 64].map((n) => el(doc, 'option', { value: n, text: `${n}×${n}` })));
-  size.value = String(T.w || 32);
-  const action = (label, fn) => el(doc, 'button', { class: 'btn', type: 'button', on: { click: fn } }, label);
+  const seed = el(doc, 'input', { type: 'number', class: 'input', value: String(T.genSeed ?? 7) });
+  const SIZES = [32, 64, 96, 128, 192, 256];
+  const size = el(doc, 'select', { class: 'input' }, ...SIZES.map((n) => el(doc, 'option', { value: n, text: `${n}×${n}` })));
+  size.value = String(SIZES.includes(T.w) ? T.w : 192);
+  const keep = el(doc, 'input', { type: 'checkbox' });
+  keep.checked = true;
+  const populate = el(doc, 'input', { type: 'checkbox' });
+  populate.checked = true;
+  const stats = el(doc, 'p', { class: 'hint', 'aria-live': 'polite' });
+  const action = (label, fn, cls = 'btn') => el(doc, 'button', { class: cls, type: 'button', on: { click: fn } }, label);
   const regenerate = (gen) => {
     const n = Number(size.value);
-    if (T.heights) pushHistory();
-    setData({ w: n, d: n, x0: -n / 2, z0: -n / 2, waterLevel: T.waterLevel });
+    if (has()) pushHistory();
+    allocLayers(n, n);
+    T.x0 = -n / 2; T.z0 = -n / 2;
     gen();
     buildTerrain();
     T.ctx.signals.emit('scene:changed', { terrain: true });
@@ -401,27 +627,42 @@ function renderTab(panel) {
 
   panel.append(
     el(doc, 'div', { class: 'section' },
-      el(doc, 'h3', { text: 'Pinceaux (clic gauche dans la vue)' }),
+      el(doc, 'h3', { text: 'Monde ouvert (génération à la Populous)' }),
+      field('Taille', size),
+      field('Graine', seed),
+      el(doc, 'label', { class: 'chk' }, keep, ' Garder la carte actuelle au centre'),
+      el(doc, 'label', { class: 'chk' }, populate, ' Peupler (arbres, rochers, créatures)'),
+      el(doc, 'div', { class: 'btn-row' },
+        action('✦ Générer le monde', () => {
+          const r = generate({ size: Number(size.value), seed: Number(seed.value) | 0, preserveScene: keep.checked, populate: populate.checked });
+          stats.textContent = `${r.stats.rivers} rivières, ${r.stats.falls} cascades, ${r.stats.caves} grottes, ${r.stats.flora} plantes et rochers, ${r.stats.fauna} créatures.`;
+        }, 'btn primary'),
+        action('🎲 Graine', () => { seed.value = String((Math.random() * 99999) | 0); })),
+      stats,
+      el(doc, 'p', { class: 'hint', text: 'Biomes : plaine, forêt, désert (sables mouvants), toundra (eau glacée, banquise), marais, montagne (grottes), plage, savane. Les rivières descendent des montagnes vers la mer en cascades.' })),
+    el(doc, 'div', { class: 'section' },
+      el(doc, 'h3', { text: 'Pinceaux (clic gauche ou doigt dans la vue)' }),
       el(doc, 'div', { class: 'btn-row tools' }, toolBtn(null, '⬚ Sélection'), ...Object.entries(BRUSHES).map(([id, b]) => toolBtn(id, b.label))),
       range('Rayon', 'radius', 0.5, 8, 0.5),
       range('Force', 'strength', 1, 6, 1),
+      field('Matière (pinceau Matière)', select(SURF_NAMES, T.paintSurf, (v) => { T.paintSurf = v; })),
+      field('Biome (pinceau Biome)', select(BIOME_NAMES, T.paintBiome, (v) => { T.paintBiome = v; })),
+      field('Sol des grottes (y)', caveLevel),
       el(doc, 'label', { class: 'chk' }, populous, ' Contrainte Populous (pente max 1 unité)'),
       el(doc, 'div', { class: 'btn-row' },
         action('↶ Annuler', () => {
           const prev = T.undo.pop();
-          if (!prev || !T.heights || prev.length !== T.heights.length) return;
-          T.heights.set(prev);
-          for (let i = 0; i < T.heights.length; i++) syncCell(i);
+          if (!prev || !has() || prev.heights.length !== T.heights.length) return;
+          Object.assign(T, prev);
+          markAll();
           T.ctx.signals.emit('scene:changed', { terrain: true });
         }))),
     el(doc, 'div', { class: 'section' },
       el(doc, 'h3', { text: 'Eau' }),
-      el(doc, 'div', { class: 'field' }, el(doc, 'label', { class: 'field-label', text: 'Niveau (y)' }), water),
-      el(doc, 'p', { class: 'hint', text: 'Toute cellule sous ce niveau reçoit une nappe d’eau : on peut y tomber et nager.' })),
+      field('Niveau de la mer (y)', water),
+      el(doc, 'p', { class: 'hint', text: 'Toute cellule sous ce niveau est sous la mer : on peut y nager, ou y naviguer en bateau.' })),
     el(doc, 'div', { class: 'section' },
-      el(doc, 'h3', { text: 'Générer' }),
-      el(doc, 'div', { class: 'field' }, el(doc, 'label', { class: 'field-label', text: 'Taille' }), size),
-      el(doc, 'div', { class: 'field' }, el(doc, 'label', { class: 'field-label', text: 'Graine' }), seed),
+      el(doc, 'h3', { text: 'Cartes simples' }),
       el(doc, 'div', { class: 'btn-row' },
         action('Plat', () => regenerate(() => {})),
         action('Îles', () => regenerate(() => {
@@ -434,12 +675,53 @@ function renderTab(panel) {
         })),
         action('Démo', () => regenerate(() => { T.heights = demoHeights(T.w, T.d, T.x0, T.z0); })),
         action('Supprimer', () => {
-          destroyTerrain();
+          destroyChunks();
           T.heights = null;
           T.ctx.signals.emit('scene:changed', { terrain: true });
         })),
-      el(doc, 'p', { class: 'hint', text: 'Le terrain est sauvegardé dans la scène (export JSON, autosave). Ses blocs n’apparaissent pas dans la hiérarchie.' })),
+      el(doc, 'p', { class: 'hint', text: 'Le terrain est sauvegardé dans la scène (export JSON, autosave, parties). Il n’apparaît pas dans la hiérarchie.' })),
   );
+}
+
+/* ======================================================================== */
+/* Jeu : grottes (découpe du toit), sables mouvants                          */
+/* ======================================================================== */
+function updatePlay(dt) {
+  const { engine } = T.ctx;
+  const pl = engine.findByTag('player');
+  if (!pl || !has()) { engine.cutaway = null; T.cut = null; return; }
+  const p = pl.position;
+  const i = cellOf(p[0], p[2]);
+  // Grotte : le toit se retire en douceur autour du joueur (rayon 0 → 7) et revient à la sortie.
+  const under = inCave(i, p[1] + 0.2);
+  if (under) T.cutY = (T.caveFloor[i] + T.caveGap[i]) * 0.5 - 0.02;
+  T.cutR += ((under ? 7 : 0) - T.cutR) * Math.min(1, dt * 6);
+  if (T.cutR > 0.15) {
+    T.cut = { x: p[0], y: T.cutY, z: p[2], radius: T.cutR };
+    engine.cutaway = T.cut;
+  } else { T.cut = null; engine.cutaway = null; }
+  if (under !== T.wasUnder) { T.wasUnder = under; T.ctx.signals.emit(under ? 'terrain:cave-enter' : 'terrain:cave-exit', { entity: pl }); }
+
+  // Sable mouvant : enfoncé, lent, saut affaibli ; rester trop longtemps blesse.
+  const b = pl.body;
+  const qs = i >= 0 && T.surf[i] === SURF.SABLE_MOUVANT && !under && b && p[1] < T.heights[i] * 0.5 - 0.1;
+  if (qs) {
+    b.velocity[0] *= Math.exp(-dt * 9);
+    b.velocity[2] *= Math.exp(-dt * 9);
+    if (b.velocity[1] > 6.5) b.velocity[1] = 6.5;
+    T.sandTime += dt;
+    if (!T.inSand) {
+      T.inSand = true;
+      T.ctx.signals.emit('terrain:quicksand', { entity: pl });
+      const inv = engine.services.get('inventory');
+      if (inv) inv.banner('Sable mouvant ! Saute pour t’en sortir.', 3);
+    }
+    if (T.sandTime > 3.5) {
+      T.sandTime = 0;
+      const sk = engine.services.get('skills');
+      if (sk) sk.damagePlayer(1, null, 'sand');
+    }
+  } else { T.inSand = false; T.sandTime = 0; }
 }
 
 /* ======================================================================== */
@@ -447,64 +729,117 @@ function renderTab(panel) {
 /* ======================================================================== */
 export default {
   id: 'terrain',
-  name: 'Terrain sculptable',
-  version: '1.0.0',
+  name: 'Terrain du monde ouvert',
+  version: '2.0.0',
 
   setup(ctx) {
     T = {
-      ctx, heights: null, w: 32, d: 32, x0: -16, z0: -16, waterLevel: -0.25, cols: [], waters: new Map(),
-      undo: [], hover: null, activeBrush: null, populous: true, maxStep: 2,
-      brush: { radius: 2, strength: 1 }, bmin: new Float32Array(3), bmax: new Float32Array(3), pending: null,
+      ctx, heights: null, w: 32, d: 32, x0: -16, z0: -16, waterLevel: -0.25, chunks: [], cw: 0, cd: 0, dirty: new Set(),
+      undo: [], hover: null, activeBrush: null, populous: true, maxStep: 2, genSeed: null,
+      brush: { radius: 2, strength: 1 }, paintSurf: SURF.SABLE_MOUVANT, paintBiome: BIOME.FORET, caveLevel: 0,
+      pending: null, pool: makePool(), poolHead: 0, cut: null, cutR: 0, cutY: 0, wasUnder: false, inSand: false, sandTime: 0,
+      owner: { name: 'terrain', kind: 'block', tags: new Set(['terrain', 'climbable']), tiles: [TILE.STONE, TILE.STONE, TILE.STONE], hasTag(t) { return this.tags.has(t); } },
+      edgeOwner: { name: 'bord du monde', kind: 'block', tags: new Set(['world-edge']), tiles: [0, 0, 0], hasTag(t) { return this.tags.has(t); } },
     };
+    T.offProvider = ctx.physics.addProvider(provide);
+
     ctx.engine.services.set('terrain', {
       heightAt, cellOf, raycast,
-      get exists() { return !!(T && T.heights); },
+      get exists() { return has(); },
+      get size() { return has() ? { w: T.w, d: T.d, x0: T.x0, z0: T.z0 } : null; },
       /** Déforme aléatoirement un disque (séismes). */
       perturb(x, z, radius, amount, rnd = Math.random) {
-        if (!T || !T.heights) return 0;
+        if (!has()) return 0;
         const touched = applyDisc(x, z, radius, (h) => h + Math.round((rnd() - 0.5) * 2 * amount));
         commit(touched);
         return touched.length;
       },
-      /** Matière de surface d'une cellule : 'sable' | 'terre' | 'pierre' | 'neige' (null hors carte). */
-      materialAt(x, z) {
-        const i = cellOf(x, z);
-        return i < 0 ? null : materialOf(T.heights[i]);
+      /** Cratère d'impact : creuse un disque (profondeur en unités au centre, profil en cuvette) ; retourne les cellules touchées. */
+      crater(x, z, radius, depth) {
+        if (!has()) return 0;
+        const d2 = Math.max(1, Math.round(depth * 2));
+        const touched = applyDisc(x, z, radius, (h, f) => h - Math.max(f < 0.75 ? 1 : 0, Math.round(d2 * (1 - f * f))));
+        commit(touched);
+        return touched.length;
       },
-      /**
-       * Creuse (delta < 0) ou remblaie (delta > 0) une seule cellule, en demi-unités, sans contrainte de pente
-       * (un trou reste un trou). Retourne { before, after, material } — material = matière retirée ou recouverte —
-       * ou null si hors carte / borne atteinte.
-       */
-      adjustCell(x, z, delta) {
-        if (!T || !T.heights) return null;
+      /** Matière de surface : 'sable' | 'terre' | 'pierre' | 'neige' (null hors carte). y : sol de grotte si sous un plafond. */
+      materialAt(x, z, y) {
         const i = cellOf(x, z);
         if (i < 0) return null;
+        if (inCave(i, y)) return 'pierre';
+        return surfaceLook(T.heights[i], T.biome[i], T.surf[i], T.waterLevel)[3];
+      },
+      biomeAt(x, z) { const i = cellOf(x, z); return i < 0 ? null : BIOME_NAMES[T.biome[i]]; },
+      surfaceAt(x, z) { const i = cellOf(x, z); return i < 0 ? null : SURF_NAMES[T.surf[i]]; },
+      inCave(x, z, y) { return inCave(cellOf(x, z), y); },
+      /**
+       * Creuse (delta < 0) ou remblaie (delta > 0) une seule cellule, en demi-unités, sans contrainte de pente.
+       * Sous un plafond de grotte (y), agit sur le sol de la grotte. Retourne { before, after, material } ou null.
+       */
+      adjustCell(x, z, delta, y) {
+        if (!has()) return null;
+        const i = cellOf(x, z);
+        if (i < 0) return null;
+        const dz = Math.round(delta);
+        if (inCave(i, y)) {
+          const before = T.caveFloor[i];
+          const roof = before + T.caveGap[i];
+          const after = Math.max(H_MIN, Math.min(roof - 2, before + dz));     // garder 1 unité de passage
+          if (after === before) return null;
+          T.caveFloor[i] = after;
+          T.caveGap[i] = roof - after;
+          markCell(i);
+          T.ctx.signals.emit('terrain:edited', { cells: 1, dig: dz < 0, build: dz > 0 });
+          return { before: before * 0.5, after: after * 0.5, material: 'pierre' };
+        }
         const before = T.heights[i];
-        const after = Math.max(H_MIN, Math.min(H_MAX, before + Math.round(delta)));
+        const after = Math.max(H_MIN, Math.min(H_MAX, before + dz));
         if (after === before) return null;
-        const material = materialOf(delta < 0 ? before : after);
+        const material = surfaceLook(dz < 0 ? before : after, T.biome[i], T.surf[i], T.waterLevel)[3];
         T.heights[i] = after;
-        syncCell(i);
-        T.ctx.signals.emit('terrain:edited', { cells: 1, dig: delta < 0, build: delta > 0 });
+        if (dz < 0 && T.surf[i] === SURF.SABLE_MOUVANT) T.surf[i] = SURF.SABLE;  // creuser assèche le sable mouvant
+        normalizeCell(i);
+        markCell(i);
+        T.ctx.signals.emit('terrain:edited', { cells: 1, dig: dz < 0, build: dz > 0 });
         return { before: before * 0.5, after: after * 0.5, material };
       },
+      /** Génère un monde ouvert ({ size, seed, preserveScene, populate }) ; retourne { spawn, flora, fauna, stats }. */
+      generate: (opts) => generate(opts),
+      biomes: BIOME_NAMES,
     });
     ctx.engine.services.set('water', {
-      levelAt(x, z) {
-        if (!T || !T.heights) return null;
+      levelAt(x, z) { return has() ? waterLevelOf(cellOf(x, z)) : null; },
+      /** Eau glacée : toundra (y nager fait geler). */
+      isFreezing(x, z) {
         const i = cellOf(x, z);
-        if (i < 0) return null;
-        return T.heights[i] * 0.5 < T.waterLevel - 0.01 ? T.waterLevel : null;
+        return i >= 0 && waterLevelOf(i) !== null && T.liquid[i] === 0 && T.biome[i] === BIOME.TOUNDRA;
+      },
+      liquidAt(x, z) { const i = cellOf(x, z); return i < 0 || waterLevelOf(i) === null ? null : (T.liquid[i] === 1 ? 'slime' : 'eau'); },
+      /** Freinage dans le liquide : 1 dans l'eau, davantage dans le slime. */
+      viscosity(x, z) { const i = cellOf(x, z); return i >= 0 && T.liquid[i] === 1 ? 2.6 : 1; },
+      /** Change le liquide d'un disque de cellules en 'eau' ou 'slime' ; retourne le nombre de cellules changées. */
+      setLiquid(x, z, radius, kind) {
+        if (!has()) return 0;
+        const v = kind === 'slime' ? 1 : 0;
+        const touched = forDisc(x, z, radius, (k) => { if (waterLevelOf(k) === null || T.liquid[k] === v) return false; T.liquid[k] = v; return true; });
+        for (const k of touched) markCell(k);
+        if (touched.length) T.ctx.signals.emit('water:liquid-changed', { x, z, kind, cells: touched.length });
+        return touched.length;
       },
     });
-    ctx.on('scene:serialize', ({ ext }) => { if (T.heights) ext.terrain = serializeData(); });
+    ctx.on('scene:serialize', ({ ext }) => { if (has()) ext.terrain = serializeData(); });
     ctx.on('scene:deserialize', ({ ext }) => { T.pending = ext.terrain || null; });
     ctx.on('scene:loaded', () => {
-      T.cols = [];
-      T.waters.clear();
-      if (T.pending) { setData(T.pending); buildTerrain(); } else T.heights = null;
+      if (T.pending) { setData(T.pending); buildTerrain(); } else { destroyChunks(); T.heights = null; }
       T.pending = null;
+    });
+    ctx.on('engine:update', ({ dt, mode }) => {
+      flushChunks();
+      if (mode === 'play') updatePlay(dt);
+    });
+    ctx.on('engine:mode', () => {
+      T.cut = null; T.cutR = 0; T.wasUnder = false; T.inSand = false; T.sandTime = 0;
+      ctx.engine.cutaway = null;
     });
     ctx.on('render:lines', ({ overlay }) => {
       if (!T.hover || !T.activeBrush || ctx.engine.mode !== 'edit') return;
@@ -524,7 +859,9 @@ export default {
   teardown(ctx) {
     if (!T) return;
     if (ctx.engine.ui) { ctx.engine.ui.removeTab('terrain'); ctx.engine.ui.setViewportTool(null); }
-    destroyTerrain();
+    destroyChunks();
+    T.offProvider();
+    ctx.engine.cutaway = null;
     ctx.engine.services.delete('terrain');
     ctx.engine.services.delete('water');
     T = null;

@@ -47,6 +47,8 @@ export class Physics {
     this.bodies = [];
     this._stamp = 0;
     this._candidates = [];
+    /** Fournisseurs de statiques à la demande (terrain par cellules) : (minX..maxZ, out, purpose) → pousse des boîtes. */
+    this.providers = new Set();
     this.onFall = null;         // (body) => void
     this.stepCount = 0;
   }
@@ -61,6 +63,13 @@ export class Physics {
   }
   removeStatic(id) { if (this.statics.delete(id)) this.gridDirty = true; }
   clearStatics() { this.statics.clear(); this.gridDirty = true; }
+
+  /**
+   * Ajoute un fournisseur de collisions générées à la demande (pas de boîte stockée : coût proportionnel à la zone).
+   * fn(minX, minY, minZ, maxX, maxY, maxZ, out, purpose) pousse des objets { min, max, owner } dans out.
+   * purpose = 'collide' (corps, requêtes) ou 'ray' (raycast caméra / visée).
+   */
+  addProvider(fn) { this.providers.add(fn); return () => this.providers.delete(fn); }
 
   _rebuildGrid() {
     this.grid.clear();
@@ -79,7 +88,7 @@ export class Physics {
   }
 
   /** Remplit et retourne this._candidates avec les boîtes statiques touchant la région (dédoublonnées). */
-  query(minX, minY, minZ, maxX, maxY, maxZ) {
+  query(minX, minY, minZ, maxX, maxY, maxZ, purpose = 'collide') {
     if (this.gridDirty) this._rebuildGrid();
     const out = this._candidates;
     out.length = 0;
@@ -99,6 +108,7 @@ export class Physics {
         }
       }
     }
+    for (const fn of this.providers) fn(minX, minY, minZ, maxX, maxY, maxZ, out, purpose);
     return out;
   }
 
@@ -110,7 +120,7 @@ export class Physics {
     const ex = o[0] + d[0] * maxDist, ey = o[1] + d[1] * maxDist, ez = o[2] + d[2] * maxDist;
     const boxes = this.query(
       Math.min(o[0], ex), Math.min(o[1], ey), Math.min(o[2], ez),
-      Math.max(o[0], ex), Math.max(o[1], ey), Math.max(o[2], ez),
+      Math.max(o[0], ex), Math.max(o[1], ey), Math.max(o[2], ez), 'ray',
     );
     let best = null;
     for (let i = 0; i < boxes.length; i++) {

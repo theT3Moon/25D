@@ -9,7 +9,7 @@
 //   moitié gauche de la vue : zone du manche (il apparaît sous le pouce) ;
 //   moitié droite : un doigt qui glisse fait orbiter la caméra (géré par l'éditeur), pincer = zoom ;
 //   coin bas-droit : Saut, Action (parler, actif seulement près d'un PNJ), Récolter, Attaque ;
-//   rangée au-dessus : Atelier, Compétences, rotation caméra ±45°, plein cadre (masque le panneau).
+//   rangée au-dessus : Partie (sauvegarde), Atelier, Compétences, rotation caméra ±45°, plein cadre (masque le panneau).
 // Le bouton Action n'émet sa touche que si un dialogue est disponible : sinon la même touche (E) ferait pivoter la caméra.
 
 const STICK_RADIUS = 56;   // px CSS : course maximale du pouce
@@ -41,20 +41,23 @@ const CSS = `
 .m25d-touch .ghost{position:absolute;left:calc(22% - ${STICK_RADIUS}px);bottom:calc(18% + env(safe-area-inset-bottom,0px));width:${STICK_RADIUS * 2}px;
   height:${STICK_RADIUS * 2}px;border:2px dashed rgba(200,168,75,.3);border-radius:50%;pointer-events:none}
 .m25d-touch .pad{position:absolute;right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));
-  display:grid;grid-template-columns:repeat(3,58px);grid-template-rows:auto 58px 58px;gap:8px;pointer-events:none;justify-items:center;align-items:center}
+  display:grid;grid-template-columns:repeat(3,58px);grid-template-rows:auto 58px 58px 58px;gap:8px;pointer-events:none;justify-items:center;align-items:center}
 .m25d-touch .row{grid-column:1/-1;justify-self:end;display:flex;gap:6px;width:max-content}
 .m25d-touch button{pointer-events:auto;touch-action:none;font:inherit;color:#e8e2cc;background:rgba(10,10,14,.78);border:2px solid #c8a84b;
   border-radius:50%;width:54px;height:54px;padding:0;display:grid;place-items:center;text-align:center;-webkit-tap-highlight-color:transparent}
 .m25d-touch button small{display:block;font-size:9px;color:#b8b2a2;letter-spacing:.04em}
 .m25d-touch button b{display:block;font-size:17px;font-weight:400;line-height:1}
-.m25d-touch button.big{width:70px;height:70px;background:rgba(200,168,75,.9);color:#0a0a0e;grid-column:3;grid-row:3}
+.m25d-touch button.big{width:70px;height:70px;background:rgba(200,168,75,.9);color:#0a0a0e;grid-column:3;grid-row:4}
 .m25d-touch button.big small{color:#0a0a0e}
 .m25d-touch button.sm{width:auto;min-width:44px;height:36px;border-radius:0;border-width:1px;padding:0 8px;font-size:11px}
 .m25d-touch button.on{background:#c8a84b;color:#0a0a0e}
 .m25d-touch button.on small{color:#0a0a0e}
 .m25d-touch button:disabled{opacity:.3}
-.m25d-touch .a-act{grid-column:2;grid-row:3}.m25d-touch .a-harv{grid-column:3;grid-row:2}.m25d-touch .a-atk{grid-column:2;grid-row:2}
-.m25d-touch .a-dig{grid-column:1;grid-row:2}.m25d-touch .a-build{grid-column:1;grid-row:3}
+.m25d-touch button[hidden]{display:none}
+.m25d-touch .a-act{grid-column:2;grid-row:4}.m25d-touch .a-harv{grid-column:3;grid-row:3}.m25d-touch .a-atk{grid-column:2;grid-row:3}
+.m25d-touch .a-dig{grid-column:1;grid-row:3}.m25d-touch .a-build{grid-column:1;grid-row:4}
+.m25d-touch .a-pow{grid-column:3;grid-row:2}.m25d-touch .a-conv{grid-column:2;grid-row:2}
+.m25d-touch .a-conv{border-color:#f0b030}
 body.touch-ui .help{display:none}
 body.touch-ui .m25d-nar,body.touch-ui .m25d-rpg{z-index:3}
 body.touch-ui .m25d-inv{right:auto;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px))}
@@ -232,9 +235,14 @@ export default {
     const btnRotL = small(doc, '⟲', 'Pivoter la caméra à gauche');
     const btnRotR = small(doc, '⟳', 'Pivoter la caméra à droite');
     const btnFocus = small(doc, '⤢', 'Plein cadre');
+    const btnSave = small(doc, 'Partie', 'Sauvegarder ou charger la partie');
+    const btnMecha = small(doc, 'Mécha', 'Monter dans le mécha ou en descendre');
+    const btnPeople = small(doc, 'Peuple', 'Ton peuple : tâches, besoins, village');
+    const btnPow = button(doc, 'a-pow', '✺', 'Pouvoir');
+    const btnConv = button(doc, 'a-conv', '☯', 'Convertir');
     const pad = el(doc, 'div', { class: 'pad' },
-      el(doc, 'div', { class: 'row' }, btnCraft, btnSkills, btnRotL, btnRotR, btnFocus),
-      btnDig, btnAtk, btnHarv, btnBuild, btnAct, btnJump);
+      el(doc, 'div', { class: 'row' }, btnSave, btnPeople, btnMecha, btnCraft, btnSkills, btnRotL, btnRotR, btnFocus),
+      btnConv, btnPow, btnDig, btnAtk, btnHarv, btnBuild, btnAct, btnJump);
     const root = el(doc, 'div', { class: 'm25d-touch', hidden: true, role: 'group', 'aria-label': 'Commandes tactiles' }, ghost, zone, pad);
     ctx.overlay.append(root);
 
@@ -269,6 +277,36 @@ export default {
     });
     holdButton(btnCraft, () => keyOf('narrative', 'craftKey', 'KeyC'));
     holdButton(btnSkills, () => keyOf('rpg', 'skillsKey', 'KeyK'));
+    tapButton(btnSave, () => { const sv = ctx.engine.services.get('save'); if (sv) sv.toggle(); });
+    btnSave.hidden = !ctx.registry.plugins.has('save');
+    // Mécha : bouton visible dès qu'on en possède un ; allumé quand on est dedans.
+    holdButton(btnMecha, () => keyOf('mecha', 'key', 'KeyN'));
+    const paintMecha = () => {
+      const m = ctx.engine.services.get('mecha');
+      btnMecha.hidden = !(m && (m.owned || m.active));
+      btnMecha.classList.toggle('on', !!(m && m.active));
+    };
+    paintMecha();
+    ctx.on('inventory:changed', paintMecha);
+    ctx.on('mecha:enter', paintMecha);
+    ctx.on('mecha:exit', paintMecha);
+    ctx.on('engine:mode', paintMecha);
+    // Peuples : pouvoir de l'avatar (maintenu → touche), rituel de conversion (maintenu, visible près d'une créature), panneau.
+    holdButton(btnPow, () => keyOf('avatar', 'abilityKey', 'KeyH'));
+    holdButton(btnConv, () => keyOf('village', 'convertKey', 'KeyT'));
+    tapButton(btnPeople, () => { const v = ctx.engine.services.get('village'); if (v) v.toggle(); });
+    const paintPeople = () => {
+      const av = ctx.engine.services.get('avatar'), v = ctx.engine.services.get('village');
+      btnPow.hidden = !av;
+      btnPeople.hidden = !v;
+      btnConv.hidden = !(v && v.canConvert) && !T.convHeld;
+      if (av && av.def) { btnPow.querySelector('small').textContent = av.def.ability.label.split(' ')[0]; }
+    };
+    ctx.on('village:convert-target', paintPeople);
+    ctx.on('village:ritual', ({ state }) => { T.convHeld = state === 'start'; paintPeople(); });
+    ctx.on('avatar:chosen', paintPeople);
+    ctx.on('engine:mode', paintPeople);
+    paintPeople();
     tapButton(btnRotL, () => ctx.camera.rotateStep(-1));
     tapButton(btnRotR, () => ctx.camera.rotateStep(1));
     tapButton(btnFocus, () => {

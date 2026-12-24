@@ -345,6 +345,10 @@ export class Engine {
     this.tagIndex = new Map();
     this.mode = 'edit';
     this.paused = false;
+    /** Mode verrouillé : toggleMode() (F5, bouton Play) ne fait rien. Posé par le mode jeu. */
+    this.modeLocked = false;
+    /** Découpe de toit { x, y, z, radius } posée par un plugin (grottes, intérieurs) ; null = aucune. */
+    this.cutaway = null;
     this.time = 0;
     this.realTime = 0;
     this.selection = null;
@@ -372,6 +376,7 @@ export class Engine {
     this._pendingRemove = new Set();
     this._updating = false;
     this._snapshot = null;
+    this._pendingRuntime = null;
     this._last = 0;
     this._running = false;
     this._errors = 0;
@@ -536,7 +541,33 @@ export class Engine {
   // -------------------------------------------------------------- Composants
   _instantiate(e) {
     e.runtime.instances = e.components.map((c) => (c.enabled ? this.registry.instantiate(c.type, e, c.props) : null));
+    // État d'exécution restauré (partie sauvegardée) : appliqué avant start() pour que l'instance reprenne là où elle en était.
+    const saved = this._pendingRuntime ? this._pendingRuntime[e.id] : null;
+    if (saved) {
+      e.runtime.instances.forEach((inst, i) => {
+        if (!inst || typeof inst.loadState !== 'function' || saved[i] === undefined) return;
+        try { inst.loadState(saved[i]); } catch (err) { this.log(`${e.name} : état non restauré (${err.message})`); }
+      });
+    }
     for (const inst of e.runtime.instances) if (inst) inst.start();
+  }
+
+  /**
+   * Capture l'état d'exécution des composants qui l'exposent (saveState) : { [idEntité]: { [indexComposant]: état } }.
+   * Seules les entités sérialisées sont concernées ; l'état doit être du JSON pur.
+   */
+  captureRuntime() {
+    const out = {};
+    for (const e of this.entities) {
+      if (e.transient) continue;
+      e.runtime.instances.forEach((inst, i) => {
+        if (!inst || typeof inst.saveState !== 'function') return;
+        const st = inst.saveState();
+        if (st === undefined) return;
+        (out[e.id] || (out[e.id] = {}))[i] = st;
+      });
+    }
+    return out;
   }
   _destroyInstances(e) {
     for (const inst of e.runtime.instances) if (inst) inst.destroy();
@@ -570,6 +601,7 @@ export class Engine {
     if (this.mode === 'play') return;
     this._snapshot = this.serializeScene();
     this.mode = 'play';
+    this.paused = false;
     this.time = 0;
     this.physics.accumulator = 0;
     this.physics.syncPrev();
@@ -588,6 +620,8 @@ export class Engine {
     if (this.mode !== 'play') return;
     for (const e of this.entities) this._destroyInstances(e);
     this.mode = 'edit';
+    this.paused = false;
+    this.cutaway = null;
     this.camera.follow = null;
     const selId = this.selection ? this.selection.id : null;
     const cam = this.camera.serialize();
@@ -599,7 +633,8 @@ export class Engine {
     this.log('■ Edit (scène restaurée)');
   }
 
-  toggleMode() { if (this.mode === 'play') this.stop(); else this.play(); }
+  /** Bascule Play / Edit (F5, bouton Play). Sans effet quand le mode est verrouillé (mode jeu, plugin kiosk). */
+  toggleMode() { if (this.modeLocked) return; if (this.mode === 'play') this.stop(); else this.play(); }
 
   _handleFall(body) {
     const e = body.owner;
@@ -629,7 +664,7 @@ export class Engine {
     };
   }
 
-  loadScene(data, { keepCamera = false } = {}) {
+  loadScene(data, { keepCamera = false, runtime = null } = {}) {
     if (!data || data.format !== 'm25d-scene' || !Array.isArray(data.entities)) {
       throw new Error('format de scène invalide (attendu : m25d-scene)');
     }
@@ -656,7 +691,10 @@ export class Engine {
     }
     if (!keepCamera && data.camera) this.camera.restore(data.camera);
     this.blocksDirty = true;
-    if (wasPlaying) for (const e of this.entities) this._instantiate(e);
+    if (wasPlaying) {
+      this._pendingRuntime = runtime;
+      try { for (const e of this.entities) this._instantiate(e); } finally { this._pendingRuntime = null; }
+    }
     if (errors.length) this.log(`scène chargée avec ${errors.length} erreur(s) : ${errors[0]}`);
     this.signals.emit('scene:loaded', { ext: data.ext || {} });
     this.signals.emit('scene:changed', { loaded: true });
@@ -774,11 +812,14 @@ export class Engine {
         this._pendingRemove.clear();
       }
       alpha = this.physics.step(dt);
+    } else if (this.mode === 'play') {
+      // Pause (menu de partie…) : le monde est figé, la caméra de jeu ne bouge pas, les plugins ne reçoivent pas engine:update.
+      this.physics.syncPrev();
     } else {
       this._editCamera(dt);
       this.physics.syncPrev();
     }
-    this.signals.emit('engine:update', { dt, mode: this.mode });
+    if (!(this.mode === 'play' && this.paused)) this.signals.emit('engine:update', { dt, mode: this.mode });
 
     let attached = 0;
     for (const e of this.entities) {
@@ -798,7 +839,7 @@ export class Engine {
       spriteTexture: this.sprites.texture,
       sprites: this.buffers.sprites, shadows: this.buffers.shadows,
       lines: this.buffers.lines, overlayLines: this.buffers.overlay,
-      time: this.realTime,
+      time: this.realTime, cut: this.cutaway,
     });
     this.signals.emit('engine:postrender', { dt });
 

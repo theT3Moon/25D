@@ -5,12 +5,14 @@ import { Editor } from './editor.js';
 import { AIPluginBuilder } from './ai-plugin-builder.js';
 import { TILES } from './sprites.js';
 
-const AUTOSAVE_KEY = 'm25d.scene.autosave.v3'; // v3 : atlas étendu (équipement, morts) — les sauvegardes antérieures sont ignorées
+/** Monde ouvert de la démo (onglet Terrain → Monde ouvert pour en générer un autre). */
+const DEMO_WORLD = Object.freeze({ size: 192, seed: 7 });
+const AUTOSAVE_KEY = 'm25d.scene.autosave.v4'; // v4 : monde ouvert (terrain v2 par couches, atlas 96 cellules) — les sauvegardes antérieures sont ignorées
 // Ordre = ordre d'exécution de setup() : terrain avant locomotion (service 'water'), rpg avant studio (briques Harvestable/Health).
 const FILE_PLUGINS = [
   '../plugins/patrol.js', '../plugins/dialogue.js', '../plugins/narrative.js', '../plugins/terrain.js',
-  '../plugins/locomotion.js', '../plugins/world-events.js', '../plugins/rpg.js', '../plugins/hero.js', '../plugins/studio.js',
-  '../plugins/guide.js', '../plugins/touch.js', '../plugins/postfx-crt.js',
+  '../plugins/locomotion.js', '../plugins/world-events.js', '../plugins/rpg.js', '../plugins/hero.js', '../plugins/bestiary.js', '../plugins/meteor.js', '../plugins/mecha.js', '../plugins/avatar.js', '../plugins/village.js', '../plugins/save.js', '../plugins/audio.js', '../plugins/studio.js',
+  '../plugins/guide.js', '../plugins/touch.js', '../plugins/kiosk.js', '../plugins/postfx-crt.js',
 ];
 
 const T = TILES;
@@ -214,13 +216,21 @@ async function boot() {
   } catch (err) {
     engine.log(`autosave ignorée : ${err.message}`);
   }
-  if (!restored) engine.loadScene(buildDemoScene());
+  /** Démo : la carte 32×32 sculptée à la main devient le centre d'un monde ouvert généré autour (biomes, faune, flore). */
+  const loadDemo = () => {
+    engine.loadScene(buildDemoScene());
+    const ter = engine.services.get('terrain');
+    if (!ter || !ter.generate) return;
+    const res = ter.generate({ size: DEMO_WORLD.size, seed: DEMO_WORLD.seed, preserveScene: true, populate: true, history: false });
+    engine.log(`monde ouvert ${DEMO_WORLD.size}×${DEMO_WORLD.size} (graine ${DEMO_WORLD.seed}) : ${res.stats.rivers} rivières, ${res.stats.falls} cascades, ${res.stats.caves} grottes, ${res.fauna.length} créatures`);
+  };
+  if (!restored) loadDemo();
 
   const ai = new AIPluginBuilder(engine.registry);
   const editor = new Editor(engine, ai, {
     resetDemo() {
       if (engine.mode === 'play') engine.stop();
-      engine.loadScene(buildDemoScene());
+      loadDemo();
       try { globalThis.localStorage?.removeItem(AUTOSAVE_KEY); } catch { /* stockage indisponible */ }
       engine.log('scène de démonstration rechargée');
     },

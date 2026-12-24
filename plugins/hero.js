@@ -118,7 +118,23 @@ function syncHeld() {
   const tool = TOOLS.find((t) => t.id === H.equipped);
   ensureProp('main', tool ? tool.anim : null, [0.36, 0.34, 0.04], [0.62, 0.62]);
   const hasShield = owned().includes('bouclier');
-  ensureProp('bouclier', hasShield ? 'item_bouclier' : null, [0.02, 0.3, 0.07], [0.5, 0.5]);
+  ensureProp('bouclier', hasShield ? 'item_bouclier' : null, SHIELD_SIDE, SHIELD_SIZE);
+  if (H.props.bouclier) H.props.bouclier.sprite.size = SHIELD_SIZE.slice();
+}
+
+/** Bouclier porté au flanc (côté opposé à l'arme), levé devant le héros le temps d'une parade. */
+const SHIELD_SIDE = [-0.24, 0.3, 0.06];
+const SHIELD_GUARD = [0.3, 0.33, 0.09];
+const SHIELD_SIZE = [0.72, 0.72];
+const GUARD_TIME = 0.32;
+
+function updateGuard(dt) {
+  const e = H.props.bouclier;
+  if (H.guard > 0) H.guard = Math.max(0, H.guard - dt);
+  if (!e || !e.attach) return;
+  // Montée rapide puis retour : k = sin(π·progression), 1 au milieu de la parade.
+  const k = H.guard > 0 ? Math.sin((H.guard / GUARD_TIME) * Math.PI) : 0;
+  for (let i = 0; i < 3; i++) e.attach.offset[i] = SHIELD_SIDE[i] + (SHIELD_GUARD[i] - SHIELD_SIDE[i]) * k;
 }
 
 function clearProps() {
@@ -178,6 +194,7 @@ function onBeforeDamage(ev) {
     const l = Math.hypot(dx, dz) || 1;
     pl.body.velocity[0] = (dx / l) * 3; pl.body.velocity[2] = (dz / l) * 3;
   }
+  H.guard = GUARD_TIME;
   H.ctx.signals.emit('hero:block', { from: ev.from });
 }
 
@@ -229,13 +246,13 @@ function dig(byMineKey) {
   const ter = engine.services.get('terrain');
   if (!pl || !ter || !ter.exists) { if (!byMineKey) banner('Rien à creuser ici.'); return false; }
   const [x, z] = frontCell(pl);
-  const mat = ter.materialAt(x, z);
+  const mat = ter.materialAt(x, z, pl.position[1] + 0.3);
   if (!mat) return false;
   const pick = owned().includes('pioche');
   if (!SOFT.has(mat) && !pick) { banner(`Il faut une pioche pour la ${mat}.`); return false; }
   // La pioche en main creuse deux fois plus profond.
   const depth = pick && H.equipped === 'pioche' ? -2 : -1;
-  const r = ter.adjustCell(x, z, depth);
+  const r = ter.adjustCell(x, z, depth, pl.position[1] + 0.3);
   if (!r) { banner('Impossible de creuser plus profond.'); return false; }
   const i = inv();
   if (i) i.add(r.material, 1);
@@ -262,13 +279,13 @@ function build() {
   if (target < 0) return false;
   if (target === own) { banner('Recule un peu pour construire devant toi.'); return false; }
   // Ne jamais murer le joueur : la colonne cible ne doit pas chevaucher son volume s'il est plus bas que le nouveau sommet.
-  const top = ter.heightAt(x, z) + 0.5;
+  const top = ter.heightAt(x, z, pl.position[1] + 0.3) + 0.5;
   const b = pl.body;
   const cx = Math.floor(x), cz = Math.floor(z);
   const overlaps = b && pl.position[0] + b.radius > cx && pl.position[0] - b.radius < cx + 1
     && pl.position[2] + b.radius > cz && pl.position[2] - b.radius < cz + 1;
   if (overlaps && top > pl.position[1]) { banner('Trop près pour construire.'); return false; }
-  const r = ter.adjustCell(x, z, 1);
+  const r = ter.adjustCell(x, z, 1, pl.position[1] + 0.3);
   if (!r) { banner('Hauteur maximale atteinte.'); return false; }
   i.add(mat, -1);
   const skills = engine.services.get('skills');
@@ -295,7 +312,7 @@ export default {
     const bar = el(doc, 'div', { class: 'm25d-bar', role: 'toolbar', 'aria-label': 'Objets' });
     const root = el(doc, 'div', { class: 'm25d-hero', hidden: true }, bar);
     ctx.overlay.append(root);
-    H = { ctx, doc, sheet, root, bar, settings, equipped: null, props: { main: null, bouclier: null }, bolts: [], jab: 0, cooldown: 0 };
+    H = { ctx, doc, sheet, root, bar, settings, equipped: null, props: { main: null, bouclier: null }, bolts: [], jab: 0, guard: 0, cooldown: 0 };
 
     ctx.engine.services.set('equipment', {
       get equipped() { return H ? H.equipped : null; },
@@ -316,6 +333,16 @@ export default {
     ctx.on('rpg:swing', () => jab());
     ctx.on('player:died', () => { for (const e of Object.values(H.props)) if (e && e.attach) e.attach.visible = false; });
     ctx.on('rpg:revive', () => { for (const e of Object.values(H.props)) if (e && e.attach) e.attach.visible = true; });
+    ctx.on('game:save', ({ state }) => { state.hero = { equipped: H.equipped }; });
+    ctx.on('game:load', ({ state }) => {
+      // Les objets tenus et projectiles appartenaient à la scène remplacée : on repart de zéro.
+      clearProps();
+      H.bolts.length = 0;
+      H.jab = 0; H.guard = 0;
+      const want = state.hero && typeof state.hero.equipped === 'string' ? state.hero.equipped : null;
+      H.equipped = want && owned().includes(want) ? want : null;
+      reconcile();
+    });
     ctx.on('engine:mode', ({ mode }) => {
       root.hidden = mode !== 'play';
       clearProps();
@@ -336,6 +363,7 @@ export default {
         if (e && e.attach) e.attach.offset[0] = 0.36 + (H.jab > 0 ? 0.22 * Math.sin((H.jab / 0.14) * Math.PI) : 0);
       }
       updateBolts(dt);
+      updateGuard(dt);
       if (dead) return;
       const i = inv();
       if (!(i && i.craftOpen)) {
@@ -344,7 +372,11 @@ export default {
       if (H.cooldown > 0) return;
       if (input.wasPressed(H.settings.digKey)) { input.consume(H.settings.digKey); dig(false); H.cooldown = 0.22; }
       else if (input.wasPressed(H.settings.buildKey)) { input.consume(H.settings.buildKey); build(); H.cooldown = 0.22; }
-      else if (input.wasPressed(H.settings.mineKey)) { if (dig(true)) { input.consume(H.settings.mineKey); H.cooldown = 0.22; } }
+      else if (input.wasPressed(H.settings.mineKey)) {
+        // Le slime à portée se récolte avant de miner le sol (bestiaire).
+        const wb = H.ctx.engine.services.get('world-builder');
+        if ((wb && wb.harvestSlime && wb.harvestSlime(player())) || dig(true)) { input.consume(H.settings.mineKey); H.cooldown = 0.22; }
+      }
     });
     renderBar();
   },

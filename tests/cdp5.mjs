@@ -21,7 +21,7 @@ const center = async (sel) => JSON.parse(await ev(`(() => { const r = document.q
 const tapAt = async ([x, y]) => { await touch('touchStart', [[x, y]]); await sleep(60); await touch('touchEnd', []); await sleep(150); };
 const player = () => ev(`(() => { const p = m25d.engine.findByTag('player'); return JSON.stringify({ pos: Array.from(p.position, v => +v.toFixed(2)), v: Array.from(p.body.velocity, v => +v.toFixed(2)), anim: p.sprite.anim }); })()`);
 
-await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable');
+await send('Network.enable'); await send('Network.setCacheDisabled', { cacheDisabled: true }); await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: 1180, height: 820, deviceScaleFactor: 2, mobile: true });
 await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
 await send('Page.navigate', { url }); await sleep(3500);
@@ -67,13 +67,20 @@ await tapAt(await center('.m25d-touch .a-dig')); await sleep(300);
 const hd = await ev(hcell);
 await tapAt(await center('.m25d-touch .a-build')); await sleep(300);
 console.log('TOUCH DIG/BUILD', hb, '→', hd, '→', await ev(hcell));
+// Partie : le bouton ouvre le menu de sauvegarde (pause), un second appui le ferme
+await tapAt(await center('.m25d-touch .row button[aria-label^="Sauvegarder"]')); await sleep(300);
+const sv1 = await ev(`JSON.stringify({ open: !document.querySelector('.m25d-save').hidden, paused: m25d.engine.paused })`);
+const sb = await center('.m25d-save .slot:nth-child(3) button'); await tapAt(sb); await sleep(300);
+const svMsg = await ev(`document.querySelector('.m25d-save .msg').textContent`);
+await tapAt(await center('.m25d-save .foot button:last-child')); await sleep(300);
+console.log('TOUCH PARTIE', sv1, svMsg, 'fermé', await ev(`document.querySelector('.m25d-save').hidden && !m25d.engine.paused`));
 // Atelier
-await tapAt(await center('.m25d-touch .row button:nth-child(1)')); await sleep(300);
+await tapAt(await center('.m25d-touch .row button[aria-label^="Ouvrir l’atelier"]')); await sleep(300);
 console.log('CRAFT panel', await ev(`!document.querySelector('.m25d-craft').hidden`), 'pos', await ev(`JSON.stringify(document.querySelector('.m25d-craft').getBoundingClientRect())`));
 await shot('04-craft');
-await tapAt(await center('.m25d-touch .row button:nth-child(1)'));
+await tapAt(await center('.m25d-touch .row button[aria-label^="Ouvrir l’atelier"]'));
 // Rotation caméra bouton
-await tapAt(await center('.m25d-touch .row button:nth-child(4)'));
+await tapAt(await center('.m25d-touch .row button[aria-label^="Pivoter la caméra à gauche"]'));
 console.log('ROT', (+(await ev(`m25d.engine.camera.targetYaw`)) - yaw0).toFixed(3));
 // Orbite 1 doigt côté droit du canvas + pincement 2 doigts
 const vp = JSON.parse(await ev(`JSON.stringify(m25d.engine.renderer.cssViewport)`));
@@ -89,7 +96,7 @@ await touch('touchEnd', []); await sleep(100);
 console.log('PINCH distance', d0.toFixed(2), '→', (+(await ev(`m25d.engine.camera.targetDistance`))).toFixed(2));
 // Plein cadre
 const w0 = vp.w;
-await tapAt(await center('.m25d-touch .row button:nth-child(5)')); await sleep(400);
+await tapAt(await center('.m25d-touch .row button[aria-label^="Plein cadre"]')); await sleep(400);
 console.log('FOCUS', w0, '→', await ev(`m25d.engine.renderer.cssViewport.w`), 'panel', await ev(`getComputedStyle(document.querySelector('.panel')).display`));
 await shot('05-focus');
 // Retour Edit (bouton Play/Stop non visible en plein cadre ? la barre d'outils reste)

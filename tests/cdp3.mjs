@@ -25,7 +25,7 @@ const p = () => ev(`(() => { const p = m25d.engine.findByTag('player'); return J
 // Touche qui pousse le joueur vers la direction monde (dx, dz) selon la caméra.
 const dirKey = (dx, dz) => ev(`(() => { const c = m25d.engine.camera; const f = c.forwardXZ, r = c.rightXZ; const s = [['KeyW', f[0]*${dx}+f[2]*${dz}], ['KeyS', -(f[0]*${dx}+f[2]*${dz})], ['KeyD', r[0]*${dx}+r[2]*${dz}], ['KeyA', -(r[0]*${dx}+r[2]*${dz})]]; s.sort((a,b)=>b[1]-a[1]); return s[0][0]; })()`);
 
-await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable');
+await send('Network.enable'); await send('Network.setCacheDisabled', { cacheDisabled: true }); await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 860, deviceScaleFactor: 1, mobile: false });
 await send('Page.navigate', { url }); await sleep(3500);
 await ev(`localStorage.clear()`);

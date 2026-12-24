@@ -237,6 +237,8 @@ export default {
         };
         return {
           start() { if (props.trigger === 'signal') ctx.on(props.signal, fire); },
+          saveState() { return { fired, timer, inside }; },
+          loadState(st) { fired = !!st.fired; timer = Number(st.timer) || 0; inside = !!st.inside; },
           onPropsChanged(p) { props = p; },
           update(dt) {
             if (props.trigger === 'interval') {

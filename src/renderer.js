@@ -1,6 +1,8 @@
 // renderer.js — Backend WebGL2 pur.
 // Pipeline : [FBO basse résolution : blocs → ombres → sprites → lignes] → blit/post-FX → écran.
 // Toutes les primitives sont instanciées : 1 draw call par famille, quelle que soit la scène.
+// Couches de blocs (createBlockLayer) : tampons statiques par morceau (terrain du monde ouvert), testés contre
+// le tronc de vision avant chaque draw — seule la couche modifiée est re-téléversée.
 
 import {
   WORLD_VS, WORLD_FS, SPRITE_VS, SPRITE_FS, SHADOW_VS, SHADOW_FS,
@@ -133,6 +135,8 @@ export class Renderer {
     this._blockSource = null;
     this._blockCount = 0;
     this._onRestore = [];
+    this.layers = new Set();
+    this._planes = new Float32Array(24);
 
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
@@ -145,6 +149,7 @@ export class Renderer {
         try { this.setPostProcess(this.postDef); } catch { this.setPostProcess(null); }
       }
       if (this._blockSource) this.setBlocks(this._blockSource);
+      for (const L of this.layers) { this._allocLayer(L); if (L.data) this._uploadLayer(L); }
       this.lost = false;
       for (const fn of this._onRestore) fn();
     });
@@ -175,6 +180,7 @@ export class Renderer {
     this.vaoBlock = gl.createVertexArray();
     gl.bindVertexArray(this.vaoBlock);
     const cubeVBO = gl.createBuffer();
+    this.cubeVBO = cubeVBO;
     gl.bindBuffer(gl.ARRAY_BUFFER, cubeVBO);
     gl.bufferData(gl.ARRAY_BUFFER, cube.verts, gl.STATIC_DRAW);
     const cs = 9 * 4;
@@ -183,6 +189,7 @@ export class Renderer {
     gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, cs, 24);
     gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, cs, 32);
     const cubeIBO = gl.createBuffer();
+    this.cubeIBO = cubeIBO;
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, cubeIBO);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, cube.idx, gl.STATIC_DRAW);
     this.blockVBO = this._instanceVBO([[4, 3], [5, 3], [6, 3], [7, 4]], STRIDE.block);
@@ -382,6 +389,85 @@ export class Renderer {
 
   // ------------------------------------------------------------------ Blocs statiques
   /** Upload des instances de blocs (appelé seulement quand la scène statique change). */
+  // ------------------------------------------------------------------ Couches de blocs
+  /** VAO propre à la couche : géométrie du cube partagée, VBO d'instances dédié. */
+  _allocLayer(L) {
+    const gl = this.gl;
+    L.vao = gl.createVertexArray();
+    gl.bindVertexArray(L.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.cubeVBO);
+    const cs = 9 * 4;
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, cs, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, cs, 12);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, cs, 24);
+    gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, cs, 32);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.cubeIBO);
+    L.vbo = this._instanceVBO([[4, 3], [5, 3], [6, 3], [7, 4]], STRIDE.block);
+    gl.bindVertexArray(null);
+    L.cap = 0;
+  }
+
+  _uploadLayer(L) {
+    const gl = this.gl;
+    const floats = L.count * STRIDE.block;
+    gl.bindBuffer(gl.ARRAY_BUFFER, L.vbo);
+    if (floats > L.cap) {
+      L.cap = Math.max(floats, Math.ceil(L.cap * 1.5));
+      gl.bufferData(gl.ARRAY_BUFFER, L.cap * 4, gl.DYNAMIC_DRAW);
+    }
+    if (floats > 0) gl.bufferSubData(gl.ARRAY_BUFFER, 0, L.data, 0, floats);
+  }
+
+  /** Crée une couche de blocs persistante (ex. un morceau de terrain). */
+  createBlockLayer() {
+    const L = { vao: null, vbo: null, cap: 0, count: 0, data: null, min: new Float32Array(3), max: new Float32Array(3), visible: true };
+    this._allocLayer(L);
+    this.layers.add(L);
+    return L;
+  }
+
+  /**
+   * Remplace le contenu d'une couche : data = Float32Array (13 floats par bloc, même format que setBlocks),
+   * count = nombre de blocs, min / max = boîte englobante monde (tronc de vision).
+   */
+  updateBlockLayer(L, data, count, min, max) {
+    L.data = data;
+    L.count = count;
+    L.min.set(min);
+    L.max.set(max);
+    if (!this.lost) this._uploadLayer(L);
+  }
+
+  deleteBlockLayer(L) {
+    if (!this.layers.delete(L)) return;
+    const gl = this.gl;
+    if (!this.lost) { gl.deleteBuffer(L.vbo); gl.deleteVertexArray(L.vao); }
+    L.data = null;
+  }
+
+  /** Plans du tronc de vision (Gribb-Hartmann) extraits de viewProj (colonne majeure). */
+  _extractPlanes(m) {
+    const P = this._planes;
+    const row = (i) => [m[i], m[4 + i], m[8 + i], m[12 + i]];
+    const r0 = row(0), r1 = row(1), r2 = row(2), r3 = row(3);
+    const sets = [
+      [r3[0] + r0[0], r3[1] + r0[1], r3[2] + r0[2], r3[3] + r0[3]], [r3[0] - r0[0], r3[1] - r0[1], r3[2] - r0[2], r3[3] - r0[3]],
+      [r3[0] + r1[0], r3[1] + r1[1], r3[2] + r1[2], r3[3] + r1[3]], [r3[0] - r1[0], r3[1] - r1[1], r3[2] - r1[2], r3[3] - r1[3]],
+      [r3[0] + r2[0], r3[1] + r2[1], r3[2] + r2[2], r3[3] + r2[3]], [r3[0] - r2[0], r3[1] - r2[1], r3[2] - r2[2], r3[3] - r2[3]],
+    ];
+    sets.forEach((p, k) => P.set(p, k * 4));
+    return P;
+  }
+
+  /** Test AABB / tronc par le sommet positif : faux = entièrement hors champ. */
+  _boxVisible(P, min, max) {
+    for (let k = 0; k < 24; k += 4) {
+      const x = P[k] >= 0 ? max[0] : min[0], y = P[k + 1] >= 0 ? max[1] : min[1], z = P[k + 2] >= 0 ? max[2] : min[2];
+      if (P[k] * x + P[k + 1] * y + P[k + 2] * z + P[k + 3] < 0) return false;
+    }
+    return true;
+  }
+
   setBlocks(buf) {
     this._blockSource = buf;
     this._blockCount = buf.count;
@@ -422,8 +508,8 @@ export class Renderer {
     gl.depthFunc(gl.LEQUAL);
     gl.disable(gl.BLEND);
 
-    // 1. Blocs
-    if (this._blockCount > 0) {
+    // 1. Blocs (entités) puis couches (terrain par morceaux)
+    if (this._blockCount > 0 || this.layers.size > 0) {
       const p = this.progWorld;
       gl.enable(gl.CULL_FACE);
       gl.cullFace(gl.BACK);
@@ -442,10 +528,28 @@ export class Renderer {
       gl.uniform1f(p.u.uFogDensity, env.fogDensity);
       gl.uniform3fv(p.u.uCamPos, f.camPos);
       gl.uniform1f(p.u.uLightBands, env.lightBands);
-      gl.bindVertexArray(this.vaoBlock);
-      gl.drawElementsInstanced(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0, this._blockCount);
-      st.drawCalls++;
-      st.instances += this._blockCount;
+      const cut = f.cut;
+      gl.uniform4f(p.u.uCut, cut ? cut.x : 0, cut ? cut.z : 0, 0, cut ? cut.radius : 0);
+      gl.uniform1f(p.u.uCutY, cut ? cut.y : 0);
+      gl.uniform1f(p.u.uTime, f.time);
+      if (this._blockCount > 0) {
+        gl.bindVertexArray(this.vaoBlock);
+        gl.drawElementsInstanced(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0, this._blockCount);
+        st.drawCalls++;
+        st.instances += this._blockCount;
+      }
+      if (this.layers.size > 0) {
+        const P = this._extractPlanes(f.viewProj);
+        st.layersDrawn = 0;
+        for (const L of this.layers) {
+          if (!L.visible || L.count === 0 || !this._boxVisible(P, L.min, L.max)) continue;
+          gl.bindVertexArray(L.vao);
+          gl.drawElementsInstanced(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0, L.count);
+          st.drawCalls++;
+          st.instances += L.count;
+          st.layersDrawn++;
+        }
+      }
       gl.disable(gl.CULL_FACE);
     }
 
@@ -481,6 +585,9 @@ export class Renderer {
       gl.uniform3fv(p.u.uFogColor, env.fogColor);
       gl.uniform1f(p.u.uFogDensity, env.fogDensity);
       gl.uniform1f(p.u.uSpriteLight, env.spriteLight);
+      const cutS = f.cut;
+      gl.uniform4f(p.u.uCut, cutS ? cutS.x : 0, cutS ? cutS.z : 0, 0, cutS ? cutS.radius : 0);
+      gl.uniform1f(p.u.uCutY, cutS ? cutS.y : 0);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, f.spriteTexture.tex);
       gl.uniform1i(p.u.uAtlas, 0);
