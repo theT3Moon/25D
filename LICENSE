@@ -1,0 +1,60 @@
+M25D - LICENCE PROPRIÉTAIRE
+Copyright (c) 2026 theT3Moon. Tous droits réservés.
+
+1. Objet
+   La présente licence couvre l'ensemble du contenu de ce dépôt : code source,
+   shaders, plugins, tests, documentation, textes, images et graphismes, y
+   compris ceux que le code génère pour la démonstration (le « Logiciel »).
+   Le titulaire des droits est theT3Moon (le « Titulaire »).
+
+2. Aucun droit cédé
+   Le Logiciel n'est pas un logiciel libre ni open source. Sa mise à
+   disposition, même publique, n'emporte aucune cession ni concession de
+   droits au-delà de ce qu'indique expressément ce document.
+
+3. Ce qui est interdit sans accord écrit préalable du Titulaire
+   a) copier, utiliser ou exécuter le Logiciel, en tout ou partie, dans un
+      autre projet, produit ou service ;
+   b) le modifier, le traduire ou en créer des œuvres dérivées ;
+   c) le distribuer, le publier, l'héberger ou le mettre à disposition de
+      tiers ;
+   d) le vendre, le louer, le concéder en sous-licence ou en tirer un revenu ;
+   e) retirer ou modifier les mentions de droits d'auteur.
+
+4. Ce qui reste permis
+   a) consulter le Logiciel là où le Titulaire l'a publié ;
+   b) utiliser une version de démonstration que le Titulaire met lui-même en
+      ligne, dans un navigateur et à titre personnel ;
+   c) si le dépôt est public sur GitHub, le consulter et le dupliquer (fork)
+      au moyen des fonctionnalités de GitHub, dans les seules limites des
+      conditions d'utilisation de GitHub. Un tel fork ne donne aucun autre
+      droit sur le Logiciel ;
+   d) tout usage que la loi autorise sans l'accord du Titulaire.
+
+5. Demande d'autorisation
+   Toute autorisation doit être écrite et préciser les usages permis. La
+   demande se fait auprès du Titulaire : https://github.com/theT3Moon
+
+6. Logiciels tiers
+   Le Logiciel n'inclut aucune bibliothèque tierce. Ollama et les modèles
+   d'IA que l'utilisateur choisit d'installer séparément restent soumis à
+   leurs propres licences.
+
+7. Absence de garantie
+   Dans les limites permises par la loi, le Logiciel est fourni « en l'état »,
+   sans garantie d'aucune sorte, et le Titulaire ne peut être tenu responsable
+   des dommages résultant de son utilisation.
+
+8. Fin des droits
+   Toute violation de la présente licence met fin de plein droit aux
+   autorisations accordées par le Titulaire.
+
+--------------------------------------------------------------------------------
+ENGLISH SUMMARY (for information only, the French text above prevails)
+
+Copyright (c) 2026 theT3Moon. All rights reserved.
+This is proprietary software, not open source. No part of it may be used,
+copied, modified, distributed, hosted or sold without prior written permission
+from the copyright holder. If the repository is public on GitHub, you may view
+and fork it through GitHub's functionality as GitHub's Terms of Service allow;
+this grants no other right. Provided "as is", without warranty of any kind.
