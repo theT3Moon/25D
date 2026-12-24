@@ -115,6 +115,15 @@ function tilesFor(h) {
   return [TILE.GRASS_TOP, TILE.GRASS_SIDE, TILE.DIRT];
 }
 
+/** Matière associée à une hauteur (mêmes seuils que tilesFor). */
+function materialOf(h) {
+  const top = h * 0.5;
+  if (top < 0) return 'sable';
+  if (top >= 6) return 'neige';
+  if (top >= 3) return 'pierre';
+  return 'terre';
+}
+
 function cellCenter(i) {
   return [T.x0 + (i % T.w) + 0.5, T.z0 + Math.floor(i / T.w) + 0.5];
 }
@@ -456,6 +465,29 @@ export default {
         const touched = applyDisc(x, z, radius, (h) => h + Math.round((rnd() - 0.5) * 2 * amount));
         commit(touched);
         return touched.length;
+      },
+      /** Matière de surface d'une cellule : 'sable' | 'terre' | 'pierre' | 'neige' (null hors carte). */
+      materialAt(x, z) {
+        const i = cellOf(x, z);
+        return i < 0 ? null : materialOf(T.heights[i]);
+      },
+      /**
+       * Creuse (delta < 0) ou remblaie (delta > 0) une seule cellule, en demi-unités, sans contrainte de pente
+       * (un trou reste un trou). Retourne { before, after, material } — material = matière retirée ou recouverte —
+       * ou null si hors carte / borne atteinte.
+       */
+      adjustCell(x, z, delta) {
+        if (!T || !T.heights) return null;
+        const i = cellOf(x, z);
+        if (i < 0) return null;
+        const before = T.heights[i];
+        const after = Math.max(H_MIN, Math.min(H_MAX, before + Math.round(delta)));
+        if (after === before) return null;
+        const material = materialOf(delta < 0 ? before : after);
+        T.heights[i] = after;
+        syncCell(i);
+        T.ctx.signals.emit('terrain:edited', { cells: 1, dig: delta < 0, build: delta > 0 });
+        return { before: before * 0.5, after: after * 0.5, material };
       },
     });
     ctx.engine.services.set('water', {

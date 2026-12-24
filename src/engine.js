@@ -125,6 +125,8 @@ export class Entity {
     this.position = vec3.fromArray(desc.position || [0, 0, 0]);
     this.renderPosition = vec3.copy(vec3.create(), this.position);
     this.visible = desc.visible !== false;
+    /** Attache de rendu facultative ({ to, offset, mirror, visible }) : voir Engine._resolveAttachments. */
+    this.attach = null;
     /** Entité générée par un service (terrain, effets) : jamais sérialisée, absente de la hiérarchie. */
     this.transient = !!desc.transient;
     if (this.kind === 'block') {
@@ -687,6 +689,31 @@ export class Engine {
   }
 
   /** Projection monde → px CSS relatifs au conteneur du canvas. */
+  /**
+   * Entités attachées (objet tenu en main, chapeau, effet) : entity.attach = { to, offset:[x, y, z], mirror }.
+   * x suit l'axe droit de la caméra (inversé si le porteur est retourné et mirror ≠ false), y monte,
+   * z rapproche de la caméra (évite le conflit de profondeur avec le sprite porteur).
+   * Résolu après l'interpolation : l'objet suit la position *rendue* du porteur, sans saccade.
+   */
+  _resolveAttachments() {
+    const r = this.camera.rightXZ, f = this.camera.forwardXZ;
+    for (const e of this.entities) {
+      const a = e.attach;
+      if (!a) continue;
+      const host = a.to;
+      if (!host || !this.byId.has(host.id)) { e.attach = null; continue; }
+      const o = a.offset || [0, 0, 0];
+      const flip = a.mirror !== false && host.sprite && host.sprite.flipX ? -1 : 1;
+      const hp = host.renderPosition;
+      e.renderPosition[0] = hp[0] + r[0] * o[0] * flip - f[0] * o[2];
+      e.renderPosition[1] = hp[1] + o[1];
+      e.renderPosition[2] = hp[2] + r[2] * o[0] * flip - f[2] * o[2];
+      vec3.copy(e.position, e.renderPosition);
+      if (e.sprite && a.mirror !== false && host.sprite) e.sprite.flipX = host.sprite.flipX;
+      e.visible = host.visible !== false && a.visible !== false;
+    }
+  }
+
   worldToScreen(p) {
     const ndc = this.camera.project(this._ndc, p);
     const v = this.renderer.cssViewport;
@@ -753,11 +780,14 @@ export class Engine {
     }
     this.signals.emit('engine:update', { dt, mode: this.mode });
 
+    let attached = 0;
     for (const e of this.entities) {
       if (e.body) vec3.lerp(e.renderPosition, e.body.prev, e.position, alpha);
       else vec3.copy(e.renderPosition, e.position);
       if (e.sprite) e.sprite.time += dt * e.sprite.speed;
+      if (e.attach) attached++;
     }
+    if (attached) this._resolveAttachments();
 
     this.camera.update(dt, this.renderer.aspect, this.input);
     this._buildFrame();

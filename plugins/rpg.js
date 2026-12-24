@@ -32,9 +32,10 @@ const CSS = `
 .m25d-rpg { position:absolute; inset:0; pointer-events:none; font-family:"IBM Plex Mono","Consolas",monospace; color:#e8e2cc; }
 .m25d-rpg[hidden] { display:none; }
 .m25d-hp { position:absolute; left:10px; top:10px; background:rgba(10,10,14,.9); border:1px solid #c8a84b; padding:3px 8px; font-size:14px; letter-spacing:2px; }
-.m25d-hp .full { color:#e04f5f; } .m25d-hp .empty { color:#3a3a4a; } .m25d-hp small { color:#c8a84b; letter-spacing:0; font-size:11px; margin-left:6px; }
+.m25d-hp .full { color:#e04f5f; } .m25d-hp .empty { color:#3a3a4a; }
+.m25d-hp .half { background:linear-gradient(90deg,#e04f5f 50%,#3a3a4a 50%); -webkit-background-clip:text; background-clip:text; color:transparent; } .m25d-hp small { color:#c8a84b; letter-spacing:0; font-size:11px; margin-left:6px; }
 .m25d-hp.hurt { border-color:#e04f5f; }
-.m25d-skills { position:absolute; left:10px; top:44px; width:250px; background:#0a0a0e; border:2px solid #c8a84b; box-shadow:4px 4px 0 #000; padding:8px; font-size:11.5px; pointer-events:auto; }
+.m25d-skills { position:absolute; left:10px; top:92px; width:250px; background:#0a0a0e; border:2px solid #c8a84b; box-shadow:4px 4px 0 #000; padding:8px; font-size:11.5px; pointer-events:auto; }
 .m25d-skills[hidden] { display:none; }
 .m25d-skills h4 { margin:0 0 6px; font-weight:400; color:#c8a84b; letter-spacing:.15em; font-size:10px; text-transform:uppercase; }
 .m25d-skill { display:grid; grid-template-columns:1fr auto; gap:2px 8px; margin-bottom:5px; }
@@ -82,13 +83,31 @@ function addXp(skill, amount) {
 }
 
 /* --------------------------------------------------------------- Vie du joueur */
-function maxHp() { return 5 + Math.floor(level('combat') / 3); }
+// La vie se compte en demi-cœurs : 3 cœurs = 6 points ; +1 cœur tous les 4 niveaux de combat (max 10 cœurs).
+export const BASE_HEARTS = 3;
+export function heartsFor(combatLevel) { return Math.min(10, BASE_HEARTS + Math.floor(combatLevel / 4)); }
+function hearts() { return heartsFor(level('combat')); }
+function maxHp() { return hearts() * 2; }
+/** Découpe une vie en demi-cœurs en états d'icônes : 'full' | 'half' | 'empty'. */
+export function heartStates(hp, heartCount) {
+  const out = [];
+  for (let i = 0; i < heartCount; i++) out.push(hp >= 2 * (i + 1) ? 'full' : hp === 2 * i + 1 ? 'half' : 'empty');
+  return out;
+}
+/** Animation de mort selon la cause : os (coups, chute), statue en fusion (lave), bloc de glace (froid). */
+export const DEATH_ANIMS = Object.freeze({ hit: 'hero_bones', lava: 'hero_molten', ice: 'hero_frozen' });
+const DEATH_TEXT = {
+  hit: 'Il ne reste qu’un tas d’os…',
+  lava: 'Pétrifié dans la lave en fusion…',
+  ice: 'Pris dans la glace…',
+};
+const DEATH_TIME = 2.8;
 
 function renderHp() {
   if (!R) return;
   const doc = R.doc;
   const parts = [];
-  for (let i = 0; i < maxHp(); i++) parts.push(el(doc, 'span', i < R.hp ? 'full' : 'empty', '♥'));
+  for (const st of heartStates(R.hp, hearts())) parts.push(el(doc, 'span', st, '♥'));
   const total = Object.keys(SKILLS).reduce((s, k) => s + level(k), 0);
   parts.push(el(doc, 'small', null, `niv. ${total} · [${R.settings.skillsKey.replace(/^Key/, '')}] compétences`));
   R.hpEl.replaceChildren(...parts);
@@ -121,12 +140,24 @@ function renderSkills() {
   renderHp();
 }
 
-function damagePlayer(amount, from) {
+/**
+ * Inflige des dégâts (en demi-cœurs). cause : 'hit' | 'lava' | 'ice' — détermine l'animation de mort.
+ * Avant application, 'rpg:before-damage' { amount, from, cause, cancel } est émis : un autre plugin
+ * (bouclier, armure, pouvoir) peut réduire amount ou annuler (cancel = true).
+ */
+function damagePlayer(amount, from, cause = 'hit') {
   const { engine, signals } = R.ctx;
-  if (R.iframes > 0 || engine.mode !== 'play') return;
+  if (R.iframes > 0 || R.dead || engine.mode !== 'play') return;
   const player = engine.findByTag('player');
   if (!player) return;
-  R.hp = Math.max(0, R.hp - amount);
+  const ev = { amount: Math.max(0, Number(amount) || 0), from, cause, cancel: false, entity: player };
+  signals.emit('rpg:before-damage', ev);
+  if (ev.cancel || ev.amount <= 0) {
+    R.iframes = 0.35;
+    signals.emit('rpg:blocked', { from, cause });
+    return;
+  }
+  R.hp = Math.max(0, R.hp - Math.round(ev.amount));
   R.iframes = 1.0;
   if (from && player.body) {
     const dx = player.position[0] - from[0], dz = player.position[2] - from[2];
@@ -135,15 +166,100 @@ function damagePlayer(amount, from) {
     player.body.velocity[2] = (dz / l) * 6;
     player.body.velocity[1] = 5;
   }
-  signals.emit('rpg:damage', { amount, hp: R.hp });
-  if (R.hp === 0) {
+  signals.emit('rpg:damage', { amount: ev.amount, hp: R.hp, cause });
+  if (R.hp === 0) die(player, cause in DEATH_ANIMS ? cause : 'hit');
+  renderHp();
+}
+
+/** Séquence de mort : le héros se fige (os, statue, glace) puis réapparaît au départ, vie pleine. */
+function die(player, cause) {
+  const { signals } = R.ctx;
+  R.dead = { t: DEATH_TIME, cause };
+  R.iframes = 0;
+  player.visible = true;
+  if (player.body) { player.body.velocity[0] = 0; player.body.velocity[2] = 0; if (player.body.velocity[1] > 0) player.body.velocity[1] = 0; }
+  player.runtime.animLock = 'death';
+  player.sprite.anim = DEATH_ANIMS[cause];
+  player.sprite.time = 0;
+  signals.emit('player:lock', { reason: 'death' });
+  banner(DEATH_TEXT[cause], DEATH_TIME);
+  signals.emit('player:died', { entity: player, cause });
+}
+
+function revive() {
+  const { engine, signals } = R.ctx;
+  const player = engine.findByTag('player');
+  R.dead = null;
+  R.hp = maxHp();
+  R.iframes = 1.2;
+  if (player) {
     player.position.set(engine.spawn);
     if (player.body) { player.body.prev.set(engine.spawn); player.body.velocity.fill(0); }
-    R.hp = maxHp();
-    banner('Tu t’es évanoui… et tu te réveilles au point de départ.', 3);
-    signals.emit('player:died', { entity: player });
+    if (player.runtime.animLock === 'death') player.runtime.animLock = null;
+    player.sprite.anim = 'hero_idle';
   }
+  signals.emit('player:unlock', { reason: 'death' });
+  signals.emit('rpg:revive', { entity: player });
   renderHp();
+}
+
+/** Contact avec la lave (tuile LAVA ou tag « lava ») ou le froid (tag « freezing ») : dégâts d'environnement. */
+const LAVA_TILE = 15;
+function hazards(player) {
+  const b = player.body;
+  if (!b || R.iframes > 0 || R.dead) return;
+  const p = player.position, r = b.radius + 0.06;
+  const boxes = R.ctx.physics.query(p[0] - r, p[1] - 0.08, p[2] - r, p[0] + r, p[1] + b.height, p[2] + r);
+  for (const box of boxes) {
+    const o = box.owner;
+    if (!o) continue;
+    if ((o.tiles && o.tiles[0] === LAVA_TILE) || (o.hasTag && o.hasTag('lava'))) { damagePlayer(2, null, 'lava'); return; }
+    if (o.hasTag && o.hasTag('freezing')) { damagePlayer(1, null, 'ice'); return; }
+  }
+  // Eau glacée : nappe marquée par un plugin de biome (service water, champ frozen).
+  const w = R.ctx.engine.services.get('water');
+  if (w && w.isFreezing && player.runtime.moveState === 'swim' && w.isFreezing(p[0], p[2])) damagePlayer(1, null, 'ice');
+}
+
+/* --------------------------------------------------------------- Cœurs à ramasser */
+function dropHeart(pos) {
+  const e = R.ctx.engine.createEntity({
+    kind: 'actor', transient: true, name: 'coeur', tags: ['heart-pickup'],
+    position: [pos[0], pos[1] + 0.1, pos[2]], sprite: { anim: 'heart', size: [0.55, 0.55] },
+  });
+  R.pickups.push({ e, life: 12, base: pos[1] + 0.1 });
+}
+
+function updatePickups(dt, player) {
+  const { engine } = R.ctx;
+  for (let i = R.pickups.length - 1; i >= 0; i--) {
+    const k = R.pickups[i];
+    k.life -= dt;
+    k.e.position[1] = k.base + Math.abs(Math.sin(k.life * 4)) * 0.12;
+    k.e.visible = k.life > 3 || Math.floor(k.life * 8) % 2 === 0;
+    const near = player && Math.hypot(player.position[0] - k.e.position[0], player.position[2] - k.e.position[2]) < 0.7
+      && Math.abs(player.position[1] - k.base) < 1.2 && !R.dead;
+    if (near) {
+      R.hp = Math.min(maxHp(), R.hp + 2);
+      R.ctx.signals.emit('rpg:heal', { amount: 2, hp: R.hp });
+      renderHp();
+    }
+    if (near || k.life <= 0) { engine.removeEntity(k.e); R.pickups.splice(i, 1); }
+  }
+}
+
+/** Frappe la créature la plus proche d'un point (projectiles, sorts, pièges). Retourne true si touchée. */
+function strike(pos, radius, dmg, from) {
+  if (!R) return false;
+  const { engine } = R.ctx;
+  let best = null, bd = radius;
+  for (const c of R.creatures) {
+    if (!engine.byId.has(c.entity.id)) continue;
+    const d = Math.hypot(c.entity.position[0] - pos[0], c.entity.position[2] - pos[2]);
+    if (d <= bd && Math.abs(c.entity.position[1] + 0.4 - pos[1]) < 1.2) { bd = d; best = c; }
+  }
+  if (best) best.hit(dmg, from || pos);
+  return !!best;
 }
 
 /* --------------------------------------------------------------- Combat */
@@ -152,6 +268,12 @@ function attack() {
   const player = engine.findByTag('player');
   if (!player || R.cooldown > 0) return;
   R.cooldown = 0.35;
+  const eq = engine.services.get('equipment');
+  if (eq && eq.equipped === 'baguette') {
+    R.cooldown = 0.5;
+    signals.emit('rpg:cast', { entity: player, damage: 2 + Math.floor(level('combat') / 3) });
+    return;
+  }
   const i = inv();
   const sword = i && i.count('epee') > 0;
   const dmg = 1 + (sword ? 2 : 0) + Math.floor(level('combat') / 2);
@@ -197,14 +319,18 @@ export default {
     doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
     R = {
       ctx, doc, root, sheet, hpEl, skillsEl, settings, profile: loadProfile(), dirtyProfile: false,
-      hp: 5, iframes: 0, cooldown: 0, creatures: new Set(), saveTimer: 0, seed: 0x5eed,
+      hp: 6, iframes: 0, cooldown: 0, creatures: new Set(), saveTimer: 0, seed: 0x5eed, dead: null, pickups: [],
     };
     R.hp = maxHp();
 
     ctx.engine.services.set('skills', {
       level, xp: (k) => (R ? R.profile.xp[k] || 0 : 0), add: addXp, list: () => ({ ...SKILLS }),
-      damagePlayer: (n, from) => damagePlayer(n, from),
+      damagePlayer: (n, from, cause) => damagePlayer(n, from, cause),
+      strike,
+      heal: (n) => { if (R && !R.dead) { R.hp = Math.min(maxHp(), R.hp + Math.max(0, n | 0)); renderHp(); } },
       get hp() { return R ? R.hp : 0; },
+      get maxHp() { return R ? maxHp() : 0; },
+      get dead() { return !!(R && R.dead); },
     });
 
     ctx.on('rpg:xp', ({ skill, amount }) => addXp(skill, Number(amount)));
@@ -221,6 +347,9 @@ export default {
       root.hidden = mode !== 'play';
       R.hp = maxHp();
       R.iframes = 0;
+      R.dead = null;
+      for (const k of R.pickups) ctx.engine.removeEntity(k.e);
+      R.pickups.length = 0;
       skillsEl.hidden = true;
       renderHp();
     });
@@ -228,6 +357,13 @@ export default {
       if (mode !== 'play') return;
       const input = ctx.input;
       R.cooldown = Math.max(0, R.cooldown - dt);
+      const player = ctx.engine.findByTag('player');
+      if (R.dead) {
+        if ((R.dead.t -= dt) <= 0) revive();
+        return; // aucune action pendant la mort
+      }
+      if (player) hazards(player);
+      updatePickups(dt, player);
       if (R.iframes > 0) {
         R.iframes = Math.max(0, R.iframes - dt);
         const pl = ctx.engine.findByTag('player');
@@ -247,6 +383,8 @@ export default {
   teardown(ctx) {
     if (!R) return;
     saveProfile();
+    for (const k of R.pickups) ctx.engine.removeEntity(k.e);
+    if (R.dead) revive();
     ctx.engine.services.delete('skills');
     R.root.remove();
     R.doc.adoptedStyleSheets = R.doc.adoptedStyleSheets.filter((s) => s !== R.sheet);
@@ -358,6 +496,9 @@ export default {
               const i = inv();
               if (i && props.drop && props.dropQty > 0) i.add(props.drop, props.dropQty);
               addXp('combat', props.xp);
+              // 35 % de chance de laisser un cœur (générateur déterministe partagé).
+              R.seed = (Math.imul(R.seed, 1103515245) + 12345) >>> 0;
+              if ((R.seed >>> 8) % 100 < 35) dropHeart(entity.position);
               signals.emit('rpg:kill', { entity });
               engine.removeEntity(entity);
             }

@@ -65,7 +65,7 @@ export default {
           onPropsChanged(p) { props = p; },
           update(dt) {
             const b = entity.body;
-            if (!b) return;
+            if (!b || entity.runtime.animLock === 'death') return; // mort en cours : animation figée
             const p = entity.position;
             const level = waterLevel(engine, p[0], p[2]);
             const submerged = level !== null && p[1] < level - 0.3;
@@ -135,7 +135,7 @@ export default {
           onPropsChanged(p) { props = p; },
           update(dt) {
             const b = entity.body;
-            if (!b) return;
+            if (!b || entity.runtime.animLock === 'death') return; // mort en cours : animation figée
             const wall = b.wallBox;
             const owner = wall ? wall.owner : null;
             const allowed = !props.onlyTagged || (owner && owner.hasTag && owner.hasTag(props.tag));

@@ -5,11 +5,11 @@ import { Editor } from './editor.js';
 import { AIPluginBuilder } from './ai-plugin-builder.js';
 import { TILES } from './sprites.js';
 
-const AUTOSAVE_KEY = 'm25d.scene.autosave.v2'; // v2 : scène à terrain (les sauvegardes v1 sont ignorées)
+const AUTOSAVE_KEY = 'm25d.scene.autosave.v3'; // v3 : atlas étendu (équipement, morts) — les sauvegardes antérieures sont ignorées
 // Ordre = ordre d'exécution de setup() : terrain avant locomotion (service 'water'), rpg avant studio (briques Harvestable/Health).
 const FILE_PLUGINS = [
   '../plugins/patrol.js', '../plugins/dialogue.js', '../plugins/narrative.js', '../plugins/terrain.js',
-  '../plugins/locomotion.js', '../plugins/world-events.js', '../plugins/rpg.js', '../plugins/studio.js',
+  '../plugins/locomotion.js', '../plugins/world-events.js', '../plugins/rpg.js', '../plugins/hero.js', '../plugins/studio.js',
   '../plugins/guide.js', '../plugins/touch.js', '../plugins/postfx-crt.js',
 ];
 
@@ -71,7 +71,10 @@ export function buildDemoScene() {
           'Q et E font pivoter le monde. R et F changent l’inclinaison.',
           'Les arbres donnent du bois, les rochers de la pierre, les filons du minerai : approche-toi et frappe avec X.',
           'C ouvre l’atelier. Une hache, une pioche, une épée… tout se fabrique avec du bois et des minéraux.',
-          'Les slimes mordent : G pour te défendre, K pour voir tes compétences.',
+          'Les slimes mordent : G pour te défendre, K pour voir tes compétences. Tu n’as que trois cœurs !',
+          'Avec un bouclier, les coups venus de face rebondissent. Avec une baguette, G lance un éclair magique.',
+          'V creuse la terre devant toi, B construit avec ce que tu as creusé. La pierre demande une pioche.',
+          'Gare à la lave : elle te changerait en statue de pierre…',
           'L’étang se traverse à la nage, et les parois se grimpent. Va voir le pic enneigé au nord-ouest.',
           'Mais… tu sens ce grondement ? Ça vient de l’ouest.',
         ].join('|'),

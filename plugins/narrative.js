@@ -43,6 +43,8 @@ const RECIPES_DEFAULT = [
   'Hache : bois*3 + pierre*1 -> item hache 1',
   'Pioche : bois*2 + minerai*2 -> item pioche 1',
   'Épée : bois*1 + minerai*3 -> item epee 1',
+  'Bouclier : bois*2 + minerai*1 -> item bouclier 1',
+  'Baguette : bois*1 + minerai*1 + gelee*2 -> item baguette 1',
   'Plancher : bois*2 -> block PLANKS 1 0.25 1',
   'Marche : brique*2 -> block BRICK 1 0.5 1',
   'Mur : brique*4 -> block BRICK 1 1 1',
@@ -243,7 +245,7 @@ function craft(r) {
 function mine() {
   const { engine } = svc.ctx;
   const player = engine.findByTag('player');
-  if (!player) return;
+  if (!player) return false;
   let best = null, bestD = 1.7 * 1.7;
   for (const b of engine.findAllByTag('volcanic')) {
     if (b.hasTag('flying')) continue;
@@ -252,10 +254,11 @@ function mine() {
     const d = dx * dx + dz * dz + dy * dy * 0.5;
     if (d < bestD) { bestD = d; best = b; }
   }
-  if (!best) return;
+  if (!best) return false;
   engine.removeEntity(best);
   addItem('brique', 1);
   svc.ctx.signals.emit('volcano:mined', { entity: best });
+  return true;
 }
 
 /* ======================================================================== */
@@ -303,6 +306,8 @@ export default {
       add: (item, qty) => addItem(String(item).toLowerCase(), Number(qty)),
       all: () => (svc ? Object.fromEntries(svc.inventory) : {}),
       banner: (text, seconds) => showBanner(String(text), seconds),
+      /** Panneau d'atelier ouvert : les chiffres 1-9 servent alors aux recettes. */
+      get craftOpen() { return !!(svc && !svc.craft.hidden); },
     });
     ctx.on('narrative:banner', ({ text, seconds }) => showBanner(String(text), seconds));
     ctx.on('inventory:give', ({ item, qty }) => addItem(String(item).toLowerCase(), Number(qty)));
@@ -317,7 +322,7 @@ export default {
     ctx.on('engine:update', ({ dt, mode }) => {
       if (mode !== 'play') return;
       const input = ctx.input;
-      if (input.wasPressed(svc.settings.mineKey)) mine();
+      if (input.wasPressed(svc.settings.mineKey) && mine()) input.consume(svc.settings.mineKey); // laisse la touche aux autres plugins si rien à miner
       if (input.wasPressed(svc.settings.craftKey)) {
         svc.craft.hidden = !svc.craft.hidden;
         if (!svc.craft.hidden) renderCraft();

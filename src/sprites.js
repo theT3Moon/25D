@@ -256,6 +256,131 @@ function drawStump() {
   return p.outline(OUTLINE);
 }
 
+/* ------------------------------------------------------------------------ */
+/* Mort, équipement, butin (cellules 28-37) — dessins originaux 16×16        */
+/* ------------------------------------------------------------------------ */
+/** Tas d'os : crâne posé sur des os croisés ; glint = éclat dans l'orbite (2e image). */
+function drawBones(glint) {
+  const p = new PixelBuffer(CELL, CELL);
+  const BONE = 0xe9e2cc, BONE_D = 0xb7ad92, HOLE = 0x2a2030, RAG = 0x2f6fb5;
+  p.rect(3, 13, 3, 2, RAG); p.rect(11, 14, 3, 1, RAG);           // lambeaux de tunique
+  for (let k = 0; k < 9; k++) { p.set(3 + k, 14 - Math.floor(k / 3), BONE); p.set(12 - k, 14 - Math.floor(k / 3), BONE_D); }
+  p.rect(2, 14, 2, 1, BONE); p.rect(12, 14, 2, 1, BONE);         // épiphyses
+  p.ellipse(8, 9, 3.5, 3, BONE);                                  // crâne
+  p.rect(6, 11, 5, 2, BONE_D);                                    // mâchoire
+  p.set(7, 12, HOLE); p.set(9, 12, HOLE);                         // dents
+  p.set(7, 9, HOLE); p.set(10, 9, HOLE); p.set(8, 10, HOLE);      // orbites, nez
+  if (glint) p.set(10, 9, 0xff5a4a);
+  return p.outline(OUTLINE);
+}
+
+/** Épée courte : lame en diagonale, garde dorée, pommeau. */
+function drawSword() {
+  const p = new PixelBuffer(CELL, CELL);
+  const BLADE = 0xdfe8f2, EDGE = 0x8ea0b8, GUARD = 0xd9a93a, GRIP = 0x6b3b1f;
+  for (let k = 0; k < 8; k++) { p.set(6 + k, 9 - k, BLADE); p.set(6 + k, 10 - k, EDGE); }
+  p.set(14, 1, BLADE);
+  for (let k = -2; k <= 2; k++) p.set(5 + k, 10 + k, GUARD);
+  p.set(4, 11, GRIP); p.set(3, 12, GRIP); p.set(2, 13, GUARD);
+  return p.outline(OUTLINE);
+}
+
+/** Petit bouclier : écu bleu, bordure dorée, emblème en losange. */
+function drawShield() {
+  const p = new PixelBuffer(CELL, CELL);
+  const RIM = 0xd9a93a, FACE = 0x2f5fa5, FACE_D = 0x223f73, MARK = 0xe9c46a;
+  p.rect(4, 3, 8, 7, RIM);
+  for (let y = 10; y < 14; y++) p.hline(4 + (y - 9), 11 - (y - 9), y, RIM);
+  p.rect(5, 4, 6, 6, FACE);
+  for (let y = 10; y < 13; y++) p.hline(5 + (y - 9), 10 - (y - 9), y, FACE);
+  p.vline(5, 4, 9, FACE_D);
+  p.set(8, 6, MARK); p.set(7, 7, MARK); p.set(9, 7, MARK); p.set(8, 8, MARK);
+  return p.outline(OUTLINE);
+}
+
+/** Outil à manche diagonal : tête de pioche (pointes) ou de hache (fer large). */
+function drawTool(kind) {
+  const p = new PixelBuffer(CELL, CELL);
+  const HANDLE = 0x8a5a2b, HANDLE_D = 0x5c3a1a, IRON = 0xa9b3c1, IRON_D = 0x6b7484;
+  for (let k = 0; k < 10; k++) { p.set(3 + k, 14 - k, HANDLE); p.set(4 + k, 14 - k, HANDLE_D); }
+  if (kind === 'pickaxe') {
+    for (let k = 0; k < 5; k++) { p.set(8 + k, 2 + Math.floor(k / 2), IRON); p.set(13 - k, 7 - Math.floor(k / 2) + 2, IRON_D); }
+    p.rect(11, 3, 2, 2, IRON);
+    p.set(7, 2, IRON_D); p.set(14, 9, IRON_D);
+  } else {
+    p.rect(10, 2, 4, 5, IRON);
+    p.vline(14, 3, 5, IRON_D);
+    p.vline(10, 2, 6, IRON_D);
+  }
+  return p.outline(OUTLINE);
+}
+
+/** Baguette magique : bois sombre, cristal violet au bout, étincelle. */
+function drawWand() {
+  const p = new PixelBuffer(CELL, CELL);
+  const WOOD = 0x4a2e17, GEM = 0xa45cf0, GEM_L = 0xe2c2ff, SPARK = 0xfff3b0;
+  for (let k = 0; k < 9; k++) p.set(3 + k, 14 - k, WOOD);
+  p.rect(11, 3, 3, 3, GEM); p.set(12, 3, GEM_L);
+  p.set(14, 1, SPARK); p.set(9, 2, SPARK);
+  return p.outline(OUTLINE);
+}
+
+/** Cœur ramassable. */
+function drawHeart() {
+  const p = new PixelBuffer(CELL, CELL);
+  const RED = 0xe04f5f, DARK = 0x9b2a3a, SHINE = 0xffb3bb;
+  p.ellipse(6, 7, 2.6, 2.6, RED); p.ellipse(10, 7, 2.6, 2.6, RED);
+  for (let y = 8; y < 13; y++) p.hline(4 + (y - 8), 12 - (y - 8), y, RED);
+  for (let y = 9; y < 13; y++) p.set(12 - (y - 8), y, DARK);
+  p.set(5, 6, SHINE);
+  return p.outline(OUTLINE);
+}
+
+/** Projectile magique : noyau clair, halo violet pulsant. */
+function drawBolt(big) {
+  const p = new PixelBuffer(CELL, CELL);
+  p.ellipse(8, 8, big ? 5 : 4, big ? 5 : 4, 0x6a2fb5);
+  p.ellipse(8, 8, big ? 3.5 : 2.5, big ? 3.5 : 2.5, 0xa45cf0);
+  p.ellipse(8, 8, 1.5, 1.5, 0xf3e6ff);
+  return p;
+}
+
+/** Statue de pierre en fusion : silhouette du héros pétrifiée, fissures de lave (pulse = 2e image). */
+function drawMoltenStatue(pulse) {
+  const p = drawHero({ bob: 0 });
+  const STONE = [0x3d3a40, 0x56525a, 0x6e6a72], LAVA = pulse ? 0xffd04a : 0xff7a1f;
+  for (let y = 0; y < CELL; y++) for (let x = 0; x < CELL; x++) {
+    if (!p.alpha(x, y)) continue;
+    const c = p.get(x, y);
+    if (c === OUTLINE) continue;
+    const lum = ((c >> 16) & 255) * 0.3 + ((c >> 8) & 255) * 0.59 + (c & 255) * 0.11;
+    p.set(x, y, STONE[lum > 150 ? 2 : lum > 80 ? 1 : 0]);
+  }
+  // Fissures : diagonales déterministes à travers torse et tête.
+  [[6, 4], [7, 5], [7, 6], [8, 7], [8, 8], [9, 9], [6, 10], [7, 11], [10, 10], [9, 12]].forEach(([x, y]) => { if (p.alpha(x, y)) p.set(x, y, LAVA); });
+  for (let x = 3; x < 13; x++) if (!p.alpha(x, 15)) p.set(x, 15, pulse ? 0xff7a1f : 0xb8401a); // flaque refroidie
+  return p;
+}
+
+/** Héros gelé : teinte glacée, bloc de glace facetté autour, reflets. */
+function drawFrozen(shine) {
+  const p = new PixelBuffer(CELL, CELL);
+  const ICE = 0x9fd8ff, ICE_D = 0x5fa8e0, ICE_L = 0xe8f8ff;
+  p.rect(2, 1, 12, 15, ICE_D);
+  p.rect(3, 2, 10, 13, ICE);
+  const hero = drawHero({ bob: 0 });
+  for (let y = 0; y < CELL; y++) for (let x = 0; x < CELL; x++) {
+    if (!hero.alpha(x, y) || x < 3 || x > 12 || y < 2 || y > 14) continue;
+    const c = hero.get(x, y);
+    const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+    // Mélange 55 % héros / 45 % glace : le personnage reste lisible sous la glace.
+    p.setRGBA(x, y, Math.round(r * 0.55 + 0x9f * 0.45), Math.round(g * 0.55 + 0xd8 * 0.45), Math.round(b * 0.55 + 0xff * 0.45), 255);
+  }
+  p.vline(4, 3, shine ? 8 : 6, ICE_L); p.set(5, 3, ICE_L);
+  if (shine) { p.set(11, 12, ICE_L); p.set(10, 13, ICE_L); }
+  return p.outline(OUTLINE);
+}
+
 /** Catalogue des animations : nom → indices de cellules + cadence. */
 export const SPRITE_ANIMS = Object.freeze({
   hero_idle: { frames: [0, 1], fps: 2 },
@@ -274,6 +399,16 @@ export const SPRITE_ANIMS = Object.freeze({
   custom_0: { frames: [24], fps: 1 },
   custom_1: { frames: [25], fps: 1 },
   custom_2: { frames: [26, 27], fps: 4 },
+  hero_bones: { frames: [28, 29], fps: 2 },
+  item_epee: { frames: [30], fps: 1 },
+  item_bouclier: { frames: [31], fps: 1 },
+  item_pioche: { frames: [32], fps: 1 },
+  item_hache: { frames: [33], fps: 1 },
+  item_baguette: { frames: [34], fps: 1 },
+  heart: { frames: [35], fps: 1 },
+  magic_bolt: { frames: [36, 37], fps: 12 },
+  hero_molten: { frames: [38, 39], fps: 3 },
+  hero_frozen: { frames: [40, 41], fps: 1.5 },
 });
 
 /* ======================================================================== */
@@ -486,6 +621,20 @@ export function generateSpriteAtlas(seed = 1337) {
   put(21, drawHeroSwim(true));
   put(22, drawHeroClimb(false));
   put(23, drawHeroClimb(true));
+  put(28, drawBones(false));
+  put(29, drawBones(true));
+  put(30, drawSword());
+  put(31, drawShield());
+  put(32, drawTool('pickaxe'));
+  put(33, drawTool('axe'));
+  put(34, drawWand());
+  put(35, drawHeart());
+  put(36, drawBolt(false));
+  put(37, drawBolt(true));
+  put(38, drawMoltenStatue(false));
+  put(39, drawMoltenStatue(true));
+  put(40, drawFrozen(false));
+  put(41, drawFrozen(true));
   const atlas = new Atlas(buf, CELL);
   // Copie mutable : le Studio ajoute / renomme des cycles à l'exécution.
   atlas.anims = Object.fromEntries(Object.entries(SPRITE_ANIMS).map(([k, a]) => [k, { frames: [...a.frames], fps: a.fps }]));

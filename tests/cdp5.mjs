@@ -59,6 +59,14 @@ for (let i = 0; i < 9; i++) { await tapAt(await center('.m25d-touch .a-act')); a
 await ev(`(() => { const p = m25d.engine.findByTag('player'); p.position.set([-9.6, 0.05, -2]); p.body.prev.set(p.position); p.body.velocity.fill(0); })()`); await sleep(300);
 for (let i = 0; i < 3; i++) await tapAt(await center('.m25d-touch .a-harv'));
 console.log('INV', await ev(`JSON.stringify(m25d.engine.services.get('inventory').all())`));
+// Creuser / Bâtir au doigt
+const hcell = `(() => { const e = m25d.engine, p = e.findByTag('player'), t = e.services.get('terrain'); const r = e.camera.rightXZ; const f = p.sprite.flipX ? [-r[0], -r[2]] : [r[0], r[2]]; return t.heightAt(p.position[0] + f[0] * 0.95, p.position[2] + f[1] * 0.95); })()`;
+await ev(`(() => { const p = m25d.engine.findByTag('player'); p.position.set([-6, 0.05, 2]); p.body.prev.set(p.position); p.body.velocity.fill(0); })()`); await sleep(300);
+const hb = await ev(hcell);
+await tapAt(await center('.m25d-touch .a-dig')); await sleep(300);
+const hd = await ev(hcell);
+await tapAt(await center('.m25d-touch .a-build')); await sleep(300);
+console.log('TOUCH DIG/BUILD', hb, '→', hd, '→', await ev(hcell));
 // Atelier
 await tapAt(await center('.m25d-touch .row button:nth-child(1)')); await sleep(300);
 console.log('CRAFT panel', await ev(`!document.querySelector('.m25d-craft').hidden`), 'pos', await ev(`JSON.stringify(document.querySelector('.m25d-craft').getBoundingClientRect())`));
@@ -74,6 +82,7 @@ const y1 = +(await ev(`m25d.engine.camera.targetYaw`));
 await touch('touchStart', [[cx, cy, 5]]); for (let k = 1; k <= 5; k++) { await touch('touchMove', [[cx + k * 20, cy, 5]]); await sleep(16); } await touch('touchEnd', []);
 console.log('ORBIT 1 doigt', (+(await ev(`m25d.engine.camera.targetYaw`)) - y1).toFixed(3));
 const d0 = +(await ev(`m25d.engine.camera.targetDistance`));
+console.log('PINCH targets', await ev(`JSON.stringify([document.elementFromPoint(${cx - 40}, ${cy})?.className, document.elementFromPoint(${cx + 40}, ${cy})?.className, document.querySelector('.m25d-craft').hidden])`), cx, cy);
 await touch('touchStart', [[cx - 40, cy, 6], [cx + 40, cy, 7]]); await sleep(30);
 for (let k = 1; k <= 5; k++) { await touch('touchMove', [[cx - 40 - k * 15, cy, 6], [cx + 40 + k * 15, cy, 7]]); await sleep(16); }
 await touch('touchEnd', []); await sleep(100);

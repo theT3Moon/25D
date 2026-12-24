@@ -54,11 +54,12 @@ const CSS = `
 .m25d-touch button.on small{color:#0a0a0e}
 .m25d-touch button:disabled{opacity:.3}
 .m25d-touch .a-act{grid-column:2;grid-row:3}.m25d-touch .a-harv{grid-column:3;grid-row:2}.m25d-touch .a-atk{grid-column:2;grid-row:2}
+.m25d-touch .a-dig{grid-column:1;grid-row:2}.m25d-touch .a-build{grid-column:1;grid-row:3}
 body.touch-ui .help{display:none}
 body.touch-ui .m25d-nar,body.touch-ui .m25d-rpg{z-index:3}
 body.touch-ui .m25d-inv{right:auto;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px))}
 body.touch-ui .m25d-inv .k{display:none}
-body.touch-ui .m25d-craft{right:auto;left:50%;transform:translateX(-50%);bottom:calc(44px + env(safe-area-inset-bottom,0px));max-width:calc(100% - 20px)}
+body.touch-ui .m25d-craft{right:auto;left:calc(10px + env(safe-area-inset-left,0px));top:92px;bottom:auto;max-width:min(300px,calc(100% - 230px));max-height:calc(100% - 150px);overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}
 body.touch-ui .m25d-craft button{min-height:40px}
 body.touch-ui .m25d-banner{top:calc(52px + env(safe-area-inset-top,0px));font-size:12px}
 body.touch-ui .guide-card{max-width:min(300px,46%)}
@@ -222,8 +223,10 @@ export default {
 
     const btnJump = button(doc, 'big', '▲', 'Saut');
     const btnAct = button(doc, 'a-act', '…', 'Parler');
-    const btnHarv = button(doc, 'a-harv', '⛏', 'Récolter');
+    const btnHarv = button(doc, 'a-harv', '⛏', 'Miner');
     const btnAtk = button(doc, 'a-atk', '⚔', 'Attaque');
+    const btnDig = button(doc, 'a-dig', '⤓', 'Creuser');
+    const btnBuild = button(doc, 'a-build', '▤', 'Bâtir');
     const btnCraft = small(doc, 'Atelier', 'Ouvrir l’atelier');
     const btnSkills = small(doc, 'Compét.', 'Compétences');
     const btnRotL = small(doc, '⟲', 'Pivoter la caméra à gauche');
@@ -231,7 +234,7 @@ export default {
     const btnFocus = small(doc, '⤢', 'Plein cadre');
     const pad = el(doc, 'div', { class: 'pad' },
       el(doc, 'div', { class: 'row' }, btnCraft, btnSkills, btnRotL, btnRotR, btnFocus),
-      btnAtk, btnHarv, btnAct, btnJump);
+      btnDig, btnAtk, btnHarv, btnBuild, btnAct, btnJump);
     const root = el(doc, 'div', { class: 'm25d-touch', hidden: true, role: 'group', 'aria-label': 'Commandes tactiles' }, ghost, zone, pad);
     ctx.overlay.append(root);
 
@@ -254,6 +257,16 @@ export default {
     holdButton(btnAct, () => (T.hints.size > 0 || T.talking ? T.dialogueKey : null));
     holdButton(btnHarv, () => (ctx.registry.plugins.has('rpg') ? keyOf('rpg', 'harvestKey', 'KeyX') : keyOf('narrative', 'mineKey', 'KeyX')));
     holdButton(btnAtk, () => keyOf('rpg', 'attackKey', 'KeyG'));
+    holdButton(btnDig, () => keyOf('hero', 'digKey', 'KeyV'));
+    holdButton(btnBuild, () => keyOf('hero', 'buildKey', 'KeyB'));
+    // Le bouton d'attaque reflète l'objet en main (épée, baguette…).
+    const atkGlyph = btnAtk.querySelector('b'), atkLabel = btnAtk.querySelector('small');
+    ctx.on('equipment:changed', ({ equipped }) => {
+      const magic = equipped === 'baguette';
+      atkGlyph.textContent = magic ? '✦' : '⚔';
+      atkLabel.textContent = magic ? 'Magie' : 'Attaque';
+      btnAtk.setAttribute('aria-label', atkLabel.textContent);
+    });
     holdButton(btnCraft, () => keyOf('narrative', 'craftKey', 'KeyC'));
     holdButton(btnSkills, () => keyOf('rpg', 'skillsKey', 'KeyK'));
     tapButton(btnRotL, () => ctx.camera.rotateStep(-1));

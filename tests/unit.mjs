@@ -199,3 +199,22 @@ console.log(`${n} tests OK`);
   const m2 = inp.moveIntent(); assert.ok(Math.hypot(m2[0], m2[1]) <= 1 + 1e-9, 'norme bornée');
   console.log('✓ tactile : touches virtuelles, manche analogique, intention de déplacement');
 }
+{
+  const RP = await import(root + '/plugins/rpg.js');
+  assert.equal(RP.heartsFor(0), 3); assert.equal(RP.heartsFor(8), 5); assert.equal(RP.heartsFor(99), 10);
+  assert.deepEqual(RP.heartStates(6, 3), ['full', 'full', 'full']);
+  assert.deepEqual(RP.heartStates(3, 3), ['full', 'half', 'empty']);
+  assert.deepEqual(RP.heartStates(0, 3), ['empty', 'empty', 'empty']);
+  assert.deepEqual(Object.keys(RP.DEATH_ANIMS).sort(), ['hit', 'ice', 'lava']);
+  const HE = await import(root + '/plugins/hero.js');
+  PS.validateDefinition(HE.default);
+  assert.deepEqual(HE.facingXZ(false, [1, 0, 0]), [1, 0]); assert.deepEqual(HE.facingXZ(true, [1, 0, 0]), [-1, -0]);
+  assert.ok(HE.isFrontal([1, 0], [0, 0, 0], [2, 0, 0.3])); assert.ok(!HE.isFrontal([1, 0], [0, 0, 0], [-2, 0, 0]));
+  const SP2 = await import(root + '/src/sprites.js');
+  const atlas = SP2.generateSpriteAtlas();
+  for (const k of ['hero_bones', 'hero_molten', 'hero_frozen', 'magic_bolt', 'heart', ...HE.TOOLS.map((t) => t.anim)]) {
+    assert.ok(atlas.anims[k], k);
+    for (const f of atlas.anims[k].frames) { const c = atlas.readCell(f); let n = 0; for (let i = 3; i < c.length; i += 4) if (c[i]) n++; assert.ok(n > 30, `${k} cellule ${f} vide`); }
+  }
+  console.log('✓ héros : cœurs, morts, équipement, sprites d’objets');
+}

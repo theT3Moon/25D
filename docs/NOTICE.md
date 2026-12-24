@@ -55,9 +55,12 @@ Le code généré passe une analyse statique (pas de réseau, pas de stockage, p
 | E | Parler à un PNJ proche ; sinon faire pivoter la caméra |
 | Q / E | Rotation de la caméra par crans de 45° |
 | R / F | Inclinaison de la caméra |
-| X | Récolter (arbre, rocher, filon) ou miner une brique volcanique |
+| X | Récolter (arbre, rocher, filon), miner une brique volcanique, sinon creuser le terrain |
 | C | Ouvrir / fermer l’atelier ; puis 1 à 9 pour fabriquer |
-| G | Attaquer (épée = dégâts bonus) |
+| G | Attaquer avec l’objet en main (épée : dégâts bonus ; baguette : éclair magique) |
+| 1 à 5 | Choisir l’objet en main (atelier fermé) ; un clic sur la barre d’objets fait de même |
+| V | Creuser la case devant soi (terre, sable à mains nues ; pierre, neige avec une pioche) |
+| B | Construire : remonte la case devant soi avec la terre, le sable ou la pierre creusés |
 | K | Panneau des compétences |
 | F5 | Basculer Play / Edit (Stop restaure la scène d’avant le Play) |
 
@@ -74,8 +77,9 @@ Les commandes tactiles s’affichent automatiquement en Play sur un écran tacti
 | Pincer à deux doigts | Zoom |
 | ▲ Saut | Sauter (maintenir = saut plus haut) ; dans l’eau : bondir hors de l’eau |
 | … Parler | Parler / faire défiler le dialogue (actif seulement près d’un PNJ) |
-| ⛏ Récolter | Récolter, miner (équivalent de X) |
-| ⚔ Attaque | Attaquer (équivalent de G) |
+| ⛏ Miner | Récolter, miner, creuser (équivalent de X) |
+| ⤓ Creuser, ▤ Bâtir | Creuser (V) et construire (B) devant soi |
+| ⚔ Attaque / ✦ Magie | Attaquer avec l’objet en main (équivalent de G) ; l’icône suit l’objet équipé |
 | Atelier, Compét. | Atelier (C) et compétences (K) ; dans l’atelier, toucher une recette la fabrique |
 | ⟲ ⟳ | Rotation de la caméra par crans de 45° |
 | ⤢ | Plein cadre : masque le panneau de l’éditeur pendant le jeu |
@@ -174,6 +178,9 @@ Un cycle a un nom (ex. `hero_walk`), une liste de cellules de l’atlas sprites 
 | Cycle | Cellules |
 |---|---|
 | `hero_idle`, `hero_walk`, `hero_jump` | 0–1, 2–5, 6 |
+| `hero_bones`, `hero_molten`, `hero_frozen` | 28–29, 38–39, 40–41 |
+| `item_epee`, `item_bouclier`, `item_pioche`, `item_hache`, `item_baguette` | 30, 31, 32, 33, 34 |
+| `heart`, `magic_bolt` | 35, 36–37 |
 | `hero_swim`, `hero_climb` | 20–21, 22–23 |
 | `elder_idle` | 8–9 |
 | `slime_bounce` | 10–11 |
@@ -248,9 +255,35 @@ Séisme : tremblement de caméra avec enveloppe, petits sauts des corps, effondr
 
 **Health** — points de vie d’une créature. `maxHp` (3), `contactDamage` (1 cœur au contact du joueur), `drop` (gelee), `dropQty`, `xp` (combat).
 
-Le joueur a des cœurs (5 + 1 par tranche de 3 niveaux de Combat), une brève invulnérabilité après un coup, et réapparaît au départ à 0 cœur. Réglages : touches X/G/K, dégâts des briques volcaniques.
+**Vie** : 3 cœurs au départ (+1 tous les 4 niveaux de Combat, 10 au maximum), comptés en demi-cœurs : un slime retire un demi-cœur, la lave un cœur entier. Brève invulnérabilité après un coup. Les créatures vaincues laissent parfois un cœur à ramasser (+1 cœur).
+
+**Mort** : à 0 cœur, le héros se fige 2,8 s selon la cause, puis réapparaît au départ, vie pleine :
+
+| Cause | Ce qu’on voit |
+|---|---|
+| Coups, chutes | Un tas d’os |
+| Lave (tuile LAVA ou tag `lava`) | Une statue de pierre parcourue de lave |
+| Froid (tag `freezing`, eau glacée d’un biome) | Le héros pris dans un bloc de glace |
+
+Signaux : `rpg:before-damage` { amount, from, cause, cancel } (modifiable par un bouclier, une armure…), `rpg:damage`, `rpg:blocked`, `player:died` { cause }, `rpg:revive`, `rpg:heal`. Réglages : touches X/G/K, dégâts des briques volcaniques.
 
 **Compétences** : Bûcheronnage, Minage, Artisanat, Natation, Escalade, Combat. Niveau L atteint quand l’XP dépasse 25·Σ k^1,4 pour k = 1..L. Effets : +1 coup effectif tous les 3 niveaux (récolte), +1 dégât tous les 2 niveaux (combat), +8 % de vitesse par niveau (nage, escalade), 25 % de chance d’objet bonus dès Artisanat 4. L’XP est conservée dans le navigateur.
+
+### hero
+
+Équipement et actions du héros.
+
+- **Barre d’objets** (sous les cœurs) : tous les outils possédés, l’objet en main encadré. Touches 1 à 5 ou toucher l’icône.
+- **Objet visible en main** : l’épée, la baguette, la pioche ou la hache est dessinée dans la main du héros et suit ses mouvements ; un coup d’estoc l’avance brièvement. Le bouclier est porté en permanence dès qu’il est fabriqué.
+- **Bouclier** : bloque entièrement les coups venus de face (pas pendant une attaque).
+- **Baguette** : G lance un éclair magique (portée ~10 m) qui frappe la première créature touchée.
+- **Creuser (V)** : abaisse d’un demi-bloc la case devant soi et rapporte la matière (terre, sable, pierre, neige). Pierre et neige exigent une pioche ; pioche en main = deux fois plus profond.
+- **Construire (B)** : remonte d’un demi-bloc la case devant soi en dépensant terre, sable, pierre ou neige (dans cet ordre).
+- **Miner (X)** : si aucune ressource ni brique volcanique n’est à portée, X creuse aussi.
+
+Réglages : `digKey` (KeyV), `buildKey` (KeyB), `mineKey` (KeyX). Service `equipment` : `equipped`, `owned()`, `equip(id)`, `dig()`, `build()`. Signaux : `equipment:changed`, `hero:dig`, `hero:build`, `hero:block`, `hero:bolt-hit`.
+
+Moteur : `entity.attach = { to, offset: [x, y, z], mirror }` attache une entité à une autre au rendu (objet tenu, chapeau, effet).
 
 ### studio
 
@@ -350,6 +383,8 @@ Recettes par défaut :
 Hache : bois*3 + pierre*1 -> item hache 1
 Pioche : bois*2 + minerai*2 -> item pioche 1
 Épée : bois*1 + minerai*3 -> item epee 1
+Bouclier : bois*2 + minerai*1 -> item bouclier 1
+Baguette : bois*1 + minerai*1 + gelee*2 -> item baguette 1
 Plancher : bois*2 -> block PLANKS 1 0.25 1
 Marche : brique*2 -> block BRICK 1 0.5 1
 Mur : brique*4 -> block BRICK 1 1 1
@@ -357,7 +392,7 @@ Passerelle : brique*2 + coin*2 -> block PLANKS 2 0.25 1
 Bloc de lave : brique*6 + coin*3 -> block LAVA 1 1 1
 ```
 
-Objets connus : `bois`, `pierre`, `minerai`, `brique` (volcanique), `coin` (pièces), `gelee` (slimes), `hache`, `pioche`, `epee`. Tout nouveau nom d’objet est accepté. Un bloc fabriqué est posé devant le joueur, aligné sur une grille de 0,5, et tagué `crafted`. Le signal `craft:<id>` utilise le nom en minuscules sans accents (`craft:hache`, `craft:bloc-de-lave`).
+Objets connus : `bois`, `pierre`, `minerai`, `terre`, `sable`, `neige`, `brique` (volcanique), `coin` (pièces), `gelee` (slimes), `hache`, `pioche`, `epee`, `bouclier`, `baguette`. Seules les 9 premières recettes ont un raccourci clavier ; toutes sont cliquables. Tout nouveau nom d’objet est accepté. Un bloc fabriqué est posé devant le joueur, aligné sur une grille de 0,5, et tagué `crafted`. Le signal `craft:<id>` utilise le nom en minuscules sans accents (`craft:hache`, `craft:bloc-de-lave`).
 
 ## 10. Services entre plugins
 
@@ -368,7 +403,9 @@ Un service est un objet partagé : `ctx.engine.services.get('nom')`. Il peut êt
 | `inventory` | `count(item)`, `add(item, qty)`, `all()`, `banner(texte)` |
 | `terrain` | `heightAt(x, z)`, `cellOf(x, z)`, `raycast(ro, rd)`, `exists` (booléen), `perturb(x, z, rayon, amplitude)` |
 | `water` | `levelAt(x, z)` → hauteur d’eau ou `null` |
-| `skills` | `level(id)`, `xp(id)`, `add(id, xp)`, `list()`, `damagePlayer(n, depuis)`, `hp` (cœurs restants) |
+| `skills` | `level(id)`, `xp(id)`, `add(id, xp)`, `list()`, `damagePlayer(n, depuis, cause)`, `strike(pos, rayon, dégâts)`, `heal(n)`, `hp`, `maxHp` (demi-cœurs), `dead` |
+| `equipment` | `equipped`, `owned()`, `equip(id)`, `dig()`, `build()` |
+| `terrain` (suite) | `materialAt(x, z)`, `adjustCell(x, z, delta)` |
 | `fx` | `burst(position, { count, tile, tint, speed, life, size })` |
 | `world` | `quake(options)`, `eruption()`, `quaking` (booléen) |
 | `studio` | `prefabs()` (liste id/nom/catégorie), `place(id)` (au centre de la caméra) |
