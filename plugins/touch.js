@@ -58,6 +58,7 @@ const CSS = `
 .m25d-touch .a-dig{grid-column:1;grid-row:3}.m25d-touch .a-build{grid-column:1;grid-row:4}
 .m25d-touch .a-pow{grid-column:3;grid-row:2}.m25d-touch .a-conv{grid-column:2;grid-row:2}
 .m25d-touch .a-conv{border-color:#f0b030}
+.m25d-touch .a-spell{grid-column:1;grid-row:2;border-color:#7ad0f0}
 body.touch-ui .help{display:none}
 body.touch-ui .m25d-nar,body.touch-ui .m25d-rpg{z-index:3}
 body.touch-ui .m25d-inv{right:auto;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px))}
@@ -198,9 +199,18 @@ function releaseAll() {
 }
 
 function paintAction() {
-  const available = T.hints.size > 0 || T.talking;
+  // Le même bouton sert à parler (PNJ proche) ou à utiliser une pièce de base (coffre, lit, feu).
+  const talk = T.hints.size > 0 || T.talking;
+  const available = talk || T.canUse;
   T.btnAct.disabled = !available;
   T.btnAct.setAttribute('aria-disabled', String(!available));
+  const label = talk || !T.canUse ? 'Parler' : 'Utiliser';
+  const glyph = talk || !T.canUse ? '…' : '✋';
+  if (T.btnAct.querySelector('small').textContent !== label) {
+    T.btnAct.querySelector('small').textContent = label;
+    T.btnAct.querySelector('b').textContent = glyph;
+    T.btnAct.setAttribute('aria-label', label);
+  }
 }
 
 const button = (doc, cls, glyph, label) => el(doc, 'button', { type: 'button', class: cls, 'aria-label': label }, el(doc, 'b', { text: glyph }), el(doc, 'small', { text: label }));
@@ -240,9 +250,13 @@ export default {
     const btnPeople = small(doc, 'Peuple', 'Ton peuple : tâches, besoins, village');
     const btnPow = button(doc, 'a-pow', '✺', 'Pouvoir');
     const btnConv = button(doc, 'a-conv', '☯', 'Convertir');
+    const btnSpell = button(doc, 'a-spell', '✦', 'Sort');
+    const btnBag = small(doc, 'Sac', 'Sac : manger, poser, accessoires, sorts');
+    const btnNext = small(doc, 'Sort ⇄', 'Sort suivant');
+    const btnBlock = small(doc, '🧱 Bloc', 'Poser un bloc (ou démolir, selon le choix du Sac)');
     const pad = el(doc, 'div', { class: 'pad' },
-      el(doc, 'div', { class: 'row' }, btnSave, btnPeople, btnMecha, btnCraft, btnSkills, btnRotL, btnRotR, btnFocus),
-      btnConv, btnPow, btnDig, btnAtk, btnHarv, btnBuild, btnAct, btnJump);
+      el(doc, 'div', { class: 'row' }, btnSave, btnBag, btnPeople, btnMecha, btnCraft, btnSkills, btnNext, btnBlock, btnRotL, btnRotR, btnFocus),
+      btnSpell, btnConv, btnPow, btnDig, btnAtk, btnHarv, btnBuild, btnAct, btnJump);
     const root = el(doc, 'div', { class: 'm25d-touch', hidden: true, role: 'group', 'aria-label': 'Commandes tactiles' }, ghost, zone, pad);
     ctx.overlay.append(root);
 
@@ -262,7 +276,7 @@ export default {
 
     // Boutons → touches standard (résolues à l'appui : les réglages des plugins restent la source de vérité)
     holdButton(btnJump, () => 'Space');
-    holdButton(btnAct, () => (T.hints.size > 0 || T.talking ? T.dialogueKey : null));
+    holdButton(btnAct, () => (T.hints.size > 0 || T.talking ? T.dialogueKey : T.canUse ? keyOf('survival', 'useKey', 'KeyU') : null));
     holdButton(btnHarv, () => (ctx.registry.plugins.has('rpg') ? keyOf('rpg', 'harvestKey', 'KeyX') : keyOf('narrative', 'mineKey', 'KeyX')));
     holdButton(btnAtk, () => keyOf('rpg', 'attackKey', 'KeyG'));
     holdButton(btnDig, () => keyOf('hero', 'digKey', 'KeyV'));
@@ -276,6 +290,8 @@ export default {
       btnAtk.setAttribute('aria-label', atkLabel.textContent);
     });
     holdButton(btnCraft, () => keyOf('narrative', 'craftKey', 'KeyC'));
+    holdButton(btnBlock, () => keyOf('building', 'placeKey', 'KeyL'));
+    btnBlock.hidden = !ctx.registry.plugins.has('building');
     holdButton(btnSkills, () => keyOf('rpg', 'skillsKey', 'KeyK'));
     tapButton(btnSave, () => { const sv = ctx.engine.services.get('save'); if (sv) sv.toggle(); });
     btnSave.hidden = !ctx.registry.plugins.has('save');
@@ -307,6 +323,20 @@ export default {
     ctx.on('avatar:chosen', paintPeople);
     ctx.on('engine:mode', paintPeople);
     paintPeople();
+    // Survie, magie : Sac, Utiliser (bouton d'action), Sort et Sort suivant (visibles dès qu'un sort est connu).
+    holdButton(btnSpell, () => keyOf('magic', 'castKey', 'KeyY'));
+    holdButton(btnNext, () => keyOf('magic', 'nextKey', 'KeyO'));
+    tapButton(btnBag, () => { const sv = ctx.engine.services.get('survival'); if (sv) sv.toggle(); });
+    const paintMagic = (n) => {
+      const mg = ctx.engine.services.get('magic');
+      const count = Number.isFinite(n) ? n : (mg ? mg.known.length : 0);
+      btnSpell.hidden = !count; btnNext.hidden = count < 2;
+      btnBag.hidden = !ctx.engine.services.get('survival');
+    };
+    ctx.on('magic:spells', ({ count }) => paintMagic(count));
+    ctx.on('engine:mode', () => { T.canUse = false; paintAction(); paintMagic(0); });
+    ctx.on('survival:use-target', ({ available }) => { T.canUse = !!available; paintAction(); });
+    paintMagic(0);
     tapButton(btnRotL, () => ctx.camera.rotateStep(-1));
     tapButton(btnRotR, () => ctx.camera.rotateStep(1));
     tapButton(btnFocus, () => {

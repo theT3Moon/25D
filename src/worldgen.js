@@ -20,6 +20,8 @@ export const CHUNK = 16;
 
 export const BIOME = Object.freeze({ PLAINE: 0, FORET: 1, DESERT: 2, TOUNDRA: 3, MARAIS: 4, MONTAGNE: 5, PLAGE: 6, SAVANE: 7 });
 export const BIOME_NAMES = ['plaine', 'forêt', 'désert', 'toundra', 'marais', 'montagne', 'plage', 'savane'];
+/** Élément des cristaux de pouvoir selon le biome (feu au chaud, glace au froid, foudre en terrain ouvert, terre en forêt). */
+export const CRYSTAL_OF_BIOME = Object.freeze(['foudre', 'terre', 'feu', 'glace', 'foudre', 'glace', 'terre', 'feu']);
 export const SURF = Object.freeze({ AUTO: 0, HERBE: 1, SABLE: 2, PIERRE: 3, NEIGE: 4, GLACE: 5, SABLE_MOUVANT: 6, TERRE: 7, BOUE: 8 });
 export const SURF_NAMES = ['auto', 'herbe', 'sable', 'pierre', 'neige', 'glace', 'sable mouvant', 'terre', 'boue'];
 
@@ -413,6 +415,8 @@ export function generateWorld(o) {
     if (nearSpawn(x, z)) continue;
     const table = FLORA[B[i]];
     let r = hash2(i, 77, seed);
+    // Rares cristaux de pouvoir en surface (le gros des cristaux est dans les grottes).
+    if (hash2(i, 313, seed) < 0.0016) { flora.push({ kind: `cristal_${CRYSTAL_OF_BIOME[B[i]]}`, x, z, y: H[i] * 0.5 }); continue; }
     for (const [kind, p] of table) { if (r < p) { flora.push({ kind, x: x + (hash2(i, 5, seed) - 0.5) * 0.5, z: z + (hash2(i, 6, seed) - 0.5) * 0.5, y: H[i] * 0.5 }); break; } r -= p; }
   }
   for (const k of caveCells) {
@@ -420,6 +424,7 @@ export function generateWorld(o) {
     const r = hash2(k, 91, seed);
     if (r < 0.12) flora.push({ kind: 'champignon', x: wx(k), z: wz(k), y: CF[k] * 0.5 });
     else if (r < 0.2) flora.push({ kind: 'filon', x: wx(k), z: wz(k), y: CF[k] * 0.5 });
+    else if (r < 0.27) flora.push({ kind: `cristal_${CRYSTAL_OF_BIOME[B[k]]}`, x: wx(k), z: wz(k), y: CF[k] * 0.5 });
   }
   for (let i = 0; i < n && fauna.length < maxFauna; i++) {
     if (preserved[i]) continue;

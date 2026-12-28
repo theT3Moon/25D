@@ -650,37 +650,122 @@ function drawTRex(step) {
   return p.outline(OUTLINE);
 }
 
-/** Armure mécha : châssis d'acier, cockpit vitré où l'on voit le héros. pose : 0 repos, 1 respiration, 2/3 marche, 4 coup. */
+/**
+ * Mécha : robot de travail trapu, aux proportions du yéti (gros torse arrondi, bras longs, jambes courtes).
+ * Tête en dôme et visière sombre où brillent deux yeux obliques en V qui ne se touchent pas ; épaulières
+ * arrondies à bande orange, voyant de poitrine. pose : 0 repos, 1 respiration, 2/3 marche, 4 coup.
+ */
 function drawMecha(pose) {
   const p = new PixelBuffer(CELL, CELL);
-  const S = [0x3e4a5a, 0x5e6e82, 0x9aaabe], Y = 0xf0b030, GLASS = 0x7ad0f0, SKIN = 0xf2c59c, HAIR = 0x6b3b1f;
+  const W = 0xe8ecf2, WS = 0xb4bcc8, D = 0x3c4452, DK = 0x262c38, OR = 0xf08a30, EYE = 0x5af0ff, VIS = 0x141a26, AMB = 0xffc040;
   const bob = pose === 1 ? 1 : 0;
-  // jambes
-  const legs = pose === 2 ? [[4, 11, 14], [9, 12, 14]] : pose === 3 ? [[5, 12, 14], [9, 11, 14]] : [[4, 12, 14], [9, 12, 14]];
-  for (const [x, y0, y1] of legs) { p.rect(x, y0, 3, y1 - y0 + 1, S[0]); p.hline(x - 1, x + 3, 15, S[1]); }
-  // torse et cockpit
-  p.rect(3, 4 + bob, 10, 8, S[1]);
-  p.hline(3, 12, 4 + bob, S[2]);
-  p.rect(5, 5 + bob, 5, 4, GLASS);
-  p.rect(6, 6 + bob, 3, 3, SKIN); p.hline(6, 8, 6 + bob, HAIR); p.set(8, 7 + bob, 0x14101c); // le héros aux commandes
-  p.set(5, 5 + bob, 0xd0f6ff);
-  p.hline(3, 12, 11, Y); p.set(4, 10, Y); p.set(11, 10, Y);    // bande jaune
-  p.rect(1, 3 + bob, 2, 2, S[2]); p.set(1, 2 + bob, 0xff4a3a); // antenne + voyant
-  // bras : le bras avant cogne en pose 4
-  if (pose === 4) { p.rect(12, 6, 4, 3, S[0]); p.rect(14, 5, 2, 5, S[2]); }
-  else { p.rect(12, 5 + bob, 2, 5, S[0]); p.rect(12, 10 + bob, 3, 2, S[2]); }
-  p.rect(1, 6 + bob, 2, 5, S[0]);
+  // jambes courtes et pieds larges
+  const legs = pose === 2 ? [[4, 12], [9, 13]] : pose === 3 ? [[4, 13], [9, 12]] : [[4, 13], [9, 13]];
+  for (const [x, y0] of legs) { p.rect(x, y0, 3, 15 - y0, D); p.hline(x - 1, x + 3, 15, DK); p.hline(x, x + 2, y0, WS); }
+  // torse arrondi façon yéti
+  p.ellipse(8, 9 + bob, 5, 4.6, W);
+  for (let y = 10; y < 14; y++) for (let x = 3; x < 13; x++) if (p.alpha(x, y + bob) && y >= 12) p.set(x, y + bob, WS);
+  p.rect(6, 10 + bob, 4, 2, D); p.set(7, 10 + bob, AMB); p.set(8, 10 + bob, AMB);        // ventilation + voyant
+  // tête en dôme, visière et yeux en V (deux traits séparés)
+  p.ellipse(8, 4.2 + bob, 3.6, 2.6, W);
+  p.hline(5, 10, 4 + bob, VIS); p.hline(5, 10, 5 + bob, VIS);
+  p.set(5, 4 + bob, EYE); p.set(6, 5 + bob, EYE);
+  p.set(10, 4 + bob, EYE); p.set(9, 5 + bob, EYE);
+  p.vline(11, 1 + bob, 2 + bob, WS); p.set(11, 0 + bob, OR);                               // antenne
+  // épaulières
+  p.ellipse(3, 6.5 + bob, 2, 1.6, W); p.ellipse(13, 6.5 + bob, 2, 1.6, W);
+  p.hline(2, 4, 7 + bob, OR); p.hline(12, 14, 7 + bob, OR);
+  // bras : le droit cogne en pose 4
+  p.rect(1, 8 + bob, 2, 4, D); p.rect(0, 12 + bob, 3, 2, WS);
+  if (pose === 4) { p.rect(13, 7, 3, 2, D); p.rect(14, 6, 2, 4, WS); }
+  else { p.rect(13, 8 + bob, 2, 4, D); p.rect(13, 12 + bob, 3, 2, WS); }
   return p.outline(OUTLINE);
 }
 
 function drawMechaIcon() {
   const p = new PixelBuffer(CELL, CELL);
-  const S = [0x3e4a5a, 0x5e6e82, 0x9aaabe];
-  p.rect(3, 3, 10, 9, S[1]); p.hline(3, 12, 3, S[2]);
-  p.rect(5, 5, 6, 4, 0x7ad0f0); p.set(5, 5, 0xd0f6ff);
-  p.hline(3, 12, 11, 0xf0b030);
-  p.rect(4, 12, 3, 3, S[0]); p.rect(9, 12, 3, 3, S[0]);
-  p.set(2, 2, 0xff4a3a); p.vline(2, 3, 4, S[2]);
+  p.ellipse(8, 9, 5, 4.6, 0xe8ecf2);
+  p.ellipse(8, 4.4, 3.6, 2.6, 0xe8ecf2);
+  p.hline(5, 10, 4, 0x141a26); p.hline(5, 10, 5, 0x141a26);
+  p.set(5, 4, 0x5af0ff); p.set(6, 5, 0x5af0ff); p.set(10, 4, 0x5af0ff); p.set(9, 5, 0x5af0ff);
+  p.hline(3, 12, 11, 0xf08a30);
+  p.rect(5, 13, 2, 2, 0x3c4452); p.rect(9, 13, 2, 2, 0x3c4452);
+  return p.outline(OUTLINE);
+}
+
+/* ---------------------------------------------------------------- La nuit (créatures rigolotes, lumières) */
+/** Squelette farceur : grosse tête ronde, grands yeux brillants, sourire, écharpe rouge. Pas effrayant. */
+function drawSkeleton(step) {
+  const p = new PixelBuffer(CELL, CELL);
+  const B = 0xf2ead8, BS = 0xc8bea8, E = 0x2a2030, R = 0xe05a6a;
+  const lift = step ? 1 : 0;
+  p.vline(6, 12, 14, B); p.vline(10, 12, 14, B); p.set(5, 15, B); p.set(6, 15, B); p.set(10, 15, B); p.set(11, 15, B);
+  p.rect(7, 9, 3, 3, BS); p.hline(6, 10, 9, B); p.hline(6, 10, 11, B); p.vline(8, 9, 12, B);    // côtes
+  p.vline(4, 8 - lift, 11 - lift, B); p.vline(12, 8 + lift - 1, 11 + lift - 1, B);              // bras qui se balancent
+  p.hline(6, 10, 8, R); p.set(11, 9, R);                                                          // écharpe
+  p.ellipse(8, 4.6, 4.4, 3.8, B);
+  p.rect(5, 3, 2, 2, E); p.rect(9, 3, 2, 2, E); p.set(5, 3, 0xffffff); p.set(9, 3, 0xffffff);    // grands yeux
+  p.set(8, 5, BS);
+  p.hline(6, 10, 7, E); p.set(5, 6, E); p.set(11, 6, E); p.set(7, 7, B); p.set(9, 7, B);          // sourire
+  return p.outline(OUTLINE);
+}
+/** Ombrelet : petite boule d'ombre duveteuse, grands yeux dorés, petits pieds. */
+function drawShadeling(squash) {
+  const p = new PixelBuffer(CELL, CELL);
+  const C0 = 0x4a3a7a, C1 = 0x6a5aa0, C2 = 0x8a7ac0, Y = 0xffe060;
+  const ry = squash ? 3.8 : 4.6;
+  p.ellipse(8, 15 - ry, 5.2, ry, C0);
+  for (let x = 4; x <= 12; x += 2) p.set(x, Math.round(15 - ry * 2), C1);                       // touffes
+  p.ellipse(8, 14 - ry * 1.3, 3.5, 1.4, C1);
+  const ey = Math.round(15 - ry);
+  p.ellipse(6, ey, 1.6, 1.6, 0xffffff); p.ellipse(10.5, ey, 1.6, 1.6, 0xffffff);
+  p.set(6, ey, Y); p.set(11, ey, Y); p.set(6, ey + 1, 0x2a2030); p.set(11, ey + 1, 0x2a2030);
+  p.set(8, ey + 2, C2);
+  p.hline(5, 6, 15, C1); p.hline(10, 11, 15, C1);
+  return p.outline(OUTLINE);
+}
+/** Hibou-lune : chouette ronde bleutée, face claire, grands yeux, ailes qui battent. */
+function drawMoonOwl(up) {
+  const p = new PixelBuffer(CELL, CELL);
+  const BD = 0x6a6aa8, BL = 0x9a9ad8, F = 0xe0e0f4, Y = 0xffd84a;
+  p.ellipse(8, 9, 4.2, 4.8, BD);
+  p.ellipse(8, 7.5, 3.4, 2.8, F);
+  p.ellipse(6.3, 7.4, 1.3, 1.3, Y); p.ellipse(9.8, 7.4, 1.3, 1.3, Y);
+  p.set(6, 7, 0x1a1428); p.set(10, 7, 0x1a1428);
+  p.set(8, 9, 0xf09030); p.set(8, 10, 0xd07020);
+  p.set(5, 4, BD); p.set(11, 4, BD);                                                              // aigrettes
+  if (up) { p.rect(1, 4, 3, 3, BL); p.rect(12, 4, 3, 3, BL); }
+  else { p.rect(2, 9, 2, 4, BL); p.rect(12, 9, 2, 4, BL); }
+  p.hline(6, 7, 14, 0xf09030); p.hline(9, 10, 14, 0xf09030);
+  return p.outline(OUTLINE);
+}
+function drawTorch(flick) {
+  const p = new PixelBuffer(CELL, CELL);
+  p.vline(8, 7, 15, 0x7a4a24); p.vline(7, 8, 15, 0x5a3418); p.rect(6, 7, 4, 2, 0x4a4a52);
+  p.ellipse(8, flick ? 4 : 4.5, 2.2, flick ? 3 : 2.6, 0xff7a20);
+  p.ellipse(8, flick ? 4.5 : 5, 1.2, 1.6, 0xffe070);
+  p.set(flick ? 9 : 7, 1, 0xffb040);
+  return p.outline(OUTLINE);
+}
+function drawLamp(flick) {
+  const p = new PixelBuffer(CELL, CELL);
+  p.rect(5, 14, 6, 2, 0x6a6a74); p.rect(7, 7, 2, 7, 0x5a3418);
+  p.rect(5, 2, 6, 5, 0x2a2a32); p.rect(6, 3, 4, 3, flick ? 0xffe070 : 0xffd040); p.set(7, 4, 0xfff6c8);
+  if (flick) p.set(8, 3, 0xfff6c8);
+  p.hline(4, 11, 1, 0x3a3a44); p.hline(6, 9, 0, 0x3a3a44);
+  return p.outline(OUTLINE);
+}
+function drawJellyArmor() {
+  const p = new PixelBuffer(CELL, CELL);
+  p.ellipse(8, 8, 5, 5.5, 0x6ed85a); p.ellipse(8, 6, 3, 2, 0x9ef08a);
+  p.rect(5, 12, 2, 3, 0x5ec84a); p.rect(9, 12, 2, 3, 0x5ec84a);
+  p.set(6, 5, 0xe0ffd0); p.set(7, 4, 0xe0ffd0);
+  return p.outline(OUTLINE);
+}
+function drawLavaDrop() {
+  const p = new PixelBuffer(CELL, CELL);
+  p.ellipse(8, 10, 4, 4, 0xff5a1a); p.ellipse(8, 6, 2, 3, 0xff8a2a); p.set(8, 2, 0xff8a2a);
+  p.ellipse(7, 9, 1.4, 1.4, 0xffd060);
   return p.outline(OUTLINE);
 }
 
@@ -754,6 +839,46 @@ function drawCampfire(flick) {
   return p.outline(OUTLINE);
 }
 
+// Cristal de pouvoir (blanc-gris : teinté par élément au rendu).
+function drawCrystal() {
+  const p = new PixelBuffer(CELL, CELL);
+  const C = [0x8a8aa0, 0xc8c8dc, 0xffffff], ROCK = [0x4a4652, 0x5e5a66];
+  p.ellipse(8, 14, 6, 2, ROCK[0]); p.hline(4, 11, 13, ROCK[1]);
+  const shard = (x, top, w, h) => { for (let y = 0; y < h; y++) { const hw = Math.max(0, Math.round(w * Math.min(1, (y + 1) / 3))); p.hline(x - hw, x + hw, top + y, C[1]); p.set(x - hw, top + y, C[0]); } p.vline(x, top + 1, top + h - 2, C[2]); };
+  shard(8, 2, 2, 11); shard(5, 6, 1, 7); shard(11, 5, 1, 8);
+  return p.outline(OUTLINE);
+}
+// Orbe de sort (blanc : teinté par élément).
+function drawOrb(phase) {
+  const p = new PixelBuffer(CELL, CELL);
+  p.ellipse(8, 8, 5 - phase, 5 - phase, 0xb8b8c8); p.ellipse(8, 8, 3.4 - phase * 0.5, 3.4 - phase * 0.5, 0xe8e8f0); p.ellipse(7, 7, 1.4, 1.4, 0xffffff);
+  if (phase) { p.set(2, 8, 0xe8e8f0); p.set(14, 8, 0xe8e8f0); p.set(8, 2, 0xe8e8f0); p.set(8, 14, 0xe8e8f0); }
+  return p.outline(OUTLINE);
+}
+function drawChest() {
+  const p = new PixelBuffer(CELL, CELL);
+  const W = [0x6a4022, 0x8a5a2e, 0xa8743c], M = [0xc8a84b, 0xf0d070];
+  p.rect(2, 6, 12, 9, W[1]); p.rect(2, 4, 12, 3, W[2]); p.hline(2, 13, 7, W[0]); p.hline(2, 13, 14, W[0]);
+  p.vline(2, 4, 14, W[0]); p.vline(13, 4, 14, W[0]); p.rect(7, 6, 2, 3, M[0]); p.set(7, 7, M[1]);
+  p.vline(5, 4, 14, M[0]); p.vline(10, 4, 14, M[0]);
+  return p.outline(OUTLINE);
+}
+function drawBed() {
+  const p = new PixelBuffer(CELL, CELL);
+  const W = [0x6a4022, 0x8a5a2e], R = [0xb03a3a, 0xd05a4a], S = [0xe8e2cc, 0xffffff];
+  p.rect(1, 8, 14, 4, R[0]); p.hline(1, 14, 8, R[1]); p.rect(1, 6, 4, 3, S[0]); p.hline(1, 4, 6, S[1]);
+  p.vline(1, 4, 14, W[0]); p.vline(14, 7, 14, W[0]); p.hline(1, 14, 12, W[1]); p.vline(2, 12, 14, W[0]); p.vline(13, 12, 14, W[0]);
+  return p.outline(OUTLINE);
+}
+// Gemme d'accessoire (blanche : teintée par élément / rang).
+function drawGem() {
+  const p = new PixelBuffer(CELL, CELL);
+  const G = [0x9a9ab0, 0xd0d0e0, 0xffffff], B = [0xc8a84b, 0xf0d070];
+  p.ellipse(8, 9, 5, 5, B[0]); p.ellipse(8, 9, 4, 4, B[1]); p.ellipse(8, 9, 3, 3, G[0]); p.ellipse(8, 8.5, 2, 2, G[1]); p.set(7, 7, G[2]);
+  p.vline(8, 1, 4, B[0]); p.set(7, 1, B[0]); p.set(9, 1, B[0]);
+  return p.outline(OUTLINE);
+}
+
 export const SPRITE_ANIMS = Object.freeze({
   hero_idle: { frames: [0, 1], fps: 2 },
   hero_walk: { frames: [2, 3, 4, 5], fps: 9 },
@@ -814,6 +939,18 @@ export const SPRITE_ANIMS = Object.freeze({
   loup_joueur_marche: { frames: [86, 87], fps: 8 },
   totem: { frames: [88], fps: 1 },
   feu_camp: { frames: [89, 90], fps: 6 },
+  cristal: { frames: [91], fps: 1 },
+  orbe: { frames: [92, 92], fps: 8 },
+  coffre: { frames: [93], fps: 1 },
+  lit: { frames: [94], fps: 1 },
+  gemme: { frames: [95], fps: 1 },
+  squelette: { frames: [96, 97], fps: 5 },
+  ombrelet: { frames: [98, 99], fps: 4 },
+  hibou_lune: { frames: [100, 101], fps: 6 },
+  torche: { frames: [102, 103], fps: 7 },
+  lampe: { frames: [104, 105], fps: 3 },
+  armure_gelee: { frames: [106], fps: 1 },
+  goutte_lave: { frames: [107], fps: 1 },
 });
 
 /* ======================================================================== */
@@ -1059,7 +1196,7 @@ export class Atlas {
 
 export function generateSpriteAtlas(seed = 1337) {
   const rng = mulberry32(seed);
-  const buf = new PixelBuffer(CELL * 8, CELL * 12); // 96 cellules : 0–63 historiques, 64+ extensions
+  const buf = new PixelBuffer(CELL * 8, CELL * 16); // 128 cellules : 0–63 historiques, 64+ extensions (108–127 libres)
   const put = (i, p) => buf.blit(p, (i % 8) * CELL, Math.floor(i / 8) * CELL);
   put(0, drawHero({ bob: 0 }));
   put(1, drawHero({ bob: 1 }));
@@ -1120,6 +1257,13 @@ export function generateSpriteAtlas(seed = 1337) {
   put(86, mirrorX(drawWolf(false))); put(87, mirrorX(drawWolf(true)));
   put(88, drawTotem());
   put(89, drawCampfire(false)); put(90, drawCampfire(true));
+  put(91, drawCrystal()); put(92, drawOrb(0)); put(93, drawChest()); put(94, drawBed()); put(95, drawGem());
+  put(96, drawSkeleton(false)); put(97, drawSkeleton(true));
+  put(98, drawShadeling(false)); put(99, drawShadeling(true));
+  put(100, drawMoonOwl(false)); put(101, drawMoonOwl(true));
+  put(102, drawTorch(false)); put(103, drawTorch(true));
+  put(104, drawLamp(false)); put(105, drawLamp(true));
+  put(106, drawJellyArmor()); put(107, drawLavaDrop());
   const atlas = new Atlas(buf, CELL);
   // Copie mutable : le Studio ajoute / renomme des cycles à l'exécution.
   atlas.anims = Object.fromEntries(Object.entries(SPRITE_ANIMS).map(([k, a]) => [k, { frames: [...a.frames], fps: a.fps }]));

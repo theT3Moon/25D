@@ -87,7 +87,9 @@ function addXp(skill, amount) {
 export const BASE_HEARTS = 3;
 export function heartsFor(combatLevel) { return Math.min(10, BASE_HEARTS + Math.floor(combatLevel / 4)); }
 // Cœurs en plus accordés par un autre plugin (avatar : golem robuste, etc.), plafond 12.
-function hearts() { return Math.min(12, heartsFor(level('combat')) + (R ? R.bonusHearts : 0)); }
+function bonusHearts() { let n = 0; if (R) for (const v of R.bonusHearts.values()) n += v; return Math.min(6, n); }
+function hearts() { return Math.min(14, heartsFor(level('combat')) + bonusHearts()); }
+function damageBonus() { let n = 0; if (R) for (const v of R.damageBonus.values()) n += v; return n; }
 function maxHp() { return hearts() * 2; }
 /** Découpe une vie en demi-cœurs en états d'icônes : 'full' | 'half' | 'empty'. */
 export function heartStates(hp, heartCount) {
@@ -187,20 +189,21 @@ function die(player, cause) {
   signals.emit('player:died', { entity: player, cause });
 }
 
-function revive() {
+/** Fin de la mort : retour au point de départ, ou sur place si un ami nous relève (rescued, la moitié de la vie). */
+function revive(rescued = false) {
   const { engine, signals } = R.ctx;
   const player = engine.findByTag('player');
   R.dead = null;
-  R.hp = maxHp();
+  R.hp = rescued ? Math.max(2, Math.ceil(maxHp() / 2)) : maxHp();
   R.iframes = 1.2;
   if (player) {
-    player.position.set(engine.spawn);
-    if (player.body) { player.body.prev.set(engine.spawn); player.body.velocity.fill(0); }
+    if (!rescued) player.position.set(engine.spawn);
+    if (player.body) { player.body.prev.set(player.position); player.body.velocity.fill(0); }
     if (player.runtime.animLock === 'death') player.runtime.animLock = null;
     player.sprite.anim = 'hero_idle';
   }
   signals.emit('player:unlock', { reason: 'death' });
-  signals.emit('rpg:revive', { entity: player });
+  signals.emit('rpg:revive', { entity: player, rescued });
   renderHp();
 }
 
@@ -250,7 +253,8 @@ function updatePickups(dt, player) {
 }
 
 /** Frappe toutes les créatures dans un rayon (coup de zone : mécha, explosion). Retourne le nombre touché. */
-function strikeAll(pos, radius, dmg, from) {
+/** opts : { element, source } transmis à la cible (faiblesses, immunités des boss). */
+function strikeAll(pos, radius, dmg, from, opts) {
   if (!R) return 0;
   const { engine } = R.ctx;
   const hit = [];
@@ -260,21 +264,27 @@ function strikeAll(pos, radius, dmg, from) {
     const reach = radius + (c.entity.body ? c.entity.body.radius : 0.3);
     if (Math.hypot(p[0] - pos[0], p[2] - pos[2]) <= reach && Math.abs(p[1] + 0.4 - pos[1]) < 1.6 + (c.entity.body ? c.entity.body.height * 0.5 : 0)) hit.push(c);
   }
-  for (const c of hit) c.hit(dmg, from || pos);   // hors boucle : hit() peut retirer la créature
-  return hit.length;
+  for (const c of hit) c.hit(dmg, from || pos, opts);   // hors boucle : hit() peut retirer la créature
+  // Créatures distantes (jeu à deux : le monde de l'hôte) : le relais décide et transmet.
+  const far = R.proxy ? R.proxy.strikeAll(pos, radius, dmg, opts) | 0 : 0;
+  return hit.length + far;
 }
 
 /** Frappe la créature la plus proche d'un point (projectiles, sorts, pièges). Retourne true si touchée. */
-function strike(pos, radius, dmg, from) {
+function strike(pos, radius, dmg, from, opts) {
   if (!R) return false;
   const { engine } = R.ctx;
-  let best = null, bd = radius;
+  let best = null, bd = Infinity;
   for (const c of R.creatures) {
     if (!engine.byId.has(c.entity.id)) continue;
-    const d = Math.hypot(c.entity.position[0] - pos[0], c.entity.position[2] - pos[2]);
-    if (d <= bd && Math.abs(c.entity.position[1] + 0.4 - pos[1]) < 1.2) { bd = d; best = c; }
+    const b = c.entity.body;
+    // Portée et hauteur tiennent compte de la taille du corps (un boss se touche partout).
+    const d = Math.hypot(c.entity.position[0] - pos[0], c.entity.position[2] - pos[2]) - (b ? Math.max(0, b.radius - 0.3) : 0);
+    const dy = pos[1] - c.entity.position[1];
+    if (d <= radius && d < bd && dy > -1.2 && dy < Math.max(1.6, b ? b.height + 0.4 : 1.6)) { bd = d; best = c; }
   }
-  if (best) best.hit(dmg, from || pos);
+  if (best) best.hit(dmg, from || pos, opts);
+  else if (R.proxy) return !!R.proxy.strike(pos, radius, dmg, opts);
   return !!best;
 }
 
@@ -291,12 +301,12 @@ function attack() {
   const eq = engine.services.get('equipment');
   if (eq && eq.equipped === 'baguette') {
     R.cooldown = 0.5;
-    signals.emit('rpg:cast', { entity: player, damage: 2 + Math.floor(level('combat') / 3) });
+    signals.emit('rpg:cast', { entity: player, damage: 2 + Math.floor(level('combat') / 3) + damageBonus() });
     return;
   }
   const i = inv();
   const sword = i && i.count('epee') > 0;
-  const dmg = 1 + (sword ? 2 : 0) + Math.floor(level('combat') / 2);
+  const dmg = 1 + (sword ? 2 : 0) + Math.floor(level('combat') / 2) + damageBonus();
   const r = camera.rightXZ;
   const face = player.sprite.flipX ? [-r[0], -r[2]] : [r[0], r[2]];
   let best = null, bestScore = Infinity;
@@ -339,7 +349,7 @@ export default {
     doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
     R = {
       ctx, doc, root, sheet, hpEl, skillsEl, settings, profile: loadProfile(), dirtyProfile: false,
-      hp: 6, bonusHearts: 0, iframes: 0, cooldown: 0, creatures: new Set(), saveTimer: 0, seed: 0x5eed, dead: null, pickups: [],
+      hp: 6, bonusHearts: new Map(), damageBonus: new Map(), iframes: 0, cooldown: 0, creatures: new Set(), saveTimer: 0, seed: 0x5eed, dead: null, pickups: [],
     };
     R.hp = maxHp();
 
@@ -348,15 +358,38 @@ export default {
       damagePlayer: (n, from, cause) => damagePlayer(n, from, cause),
       strike,
       strikeAll,
+      /** Frappe une entité précise (brûlure, sort ciblé). Retourne true si elle a des points de vie. */
+      hitEntity: (entity, dmg, from, opts) => {
+        if (!R || !entity) return false;
+        for (const c of R.creatures) if (c.entity === entity) { c.hit(dmg, from || entity.position, opts); return true; }
+        return R.proxy ? !!R.proxy.hit(entity, dmg, opts) : false;
+      },
+      /** Dégâts au joueur venus d'ailleurs (jeu à deux : créature de l'hôte). Passe par rpg:before-damage (bouclier, immunités). */
+      damage: (amount, from, cause = 'hit') => { if (R) damagePlayer(Math.max(0, Math.min(20, Number(amount) || 0)), from || null, ['hit', 'ice', 'lava'].includes(cause) ? cause : 'hit'); },
+      /** Un ami relève le héros tombé : il se relève sur place avec la moitié de sa vie. */
+      rescue: () => { if (R && R.dead) { revive(true); return true; } return false; },
+      /**
+       * Relais pour des créatures qui ne vivent pas ici (jeu à deux) :
+       * { strike(pos, r, dmg, opts) → bool, strikeAll(pos, r, dmg, opts) → n, hit(entity, dmg, opts) → bool } ou null.
+       */
+      setProxy: (p) => { if (R) R.proxy = p || null; },
+      /** Points de vie d'une créature : { hp, max } ou null. */
+      healthOf: (entity) => { if (!R) return null; for (const c of R.creatures) if (c.entity === entity) return { hp: c.hp, max: c.maxHp }; return null; },
       heal: (n) => { if (R && !R.dead) { R.hp = Math.min(maxHp(), R.hp + Math.max(0, n | 0)); renderHp(); } },
       get hp() { return R ? R.hp : 0; },
       get maxHp() { return R ? maxHp() : 0; },
       get dead() { return !!(R && R.dead); },
-      /** Cœurs bonus (0–4) : la vie actuelle suit à la hausse (+2 par cœur) et reste bornée à la baisse. */
-      setBonusHearts: (n) => {
+      /** Dégâts en plus par source (accessoires…) pour les attaques au corps à corps et les sorts. */
+      setDamageBonus: (n, source = 'default') => { if (R) R.damageBonus.set(String(source), Math.max(0, Math.min(10, n | 0))); },
+      get damageBonus() { return damageBonus(); },
+      /**
+       * Cœurs bonus par source (avatar, accessoires, boss…) : 0–4 chacune, 6 au total.
+       * La vie actuelle suit à la hausse (+2 par cœur) et reste bornée à la baisse.
+       */
+      setBonusHearts: (n, source = 'avatar') => {
         if (!R) return;
         const before = maxHp();
-        R.bonusHearts = Math.max(0, Math.min(4, n | 0));
+        R.bonusHearts.set(String(source), Math.max(0, Math.min(4, n | 0)));
         const after = maxHp();
         R.hp = Math.max(1, Math.min(after, R.hp + Math.max(0, after - before)));
         renderHp();
@@ -538,7 +571,14 @@ export default {
         let tint = entity.sprite ? entity.sprite.tint : '#ffffff';
         const self = {
           entity,
-          hit(dmg, from) {
+          get hp() { return hp; },
+          get maxHp() { return props.maxHp; },
+          hit(dmg, from, opts = {}) {
+            // Faiblesses / résistances (boss, accessoires) : un plugin ajuste ev.damage ou ev.knockback.
+            const ev = { entity, damage: Math.max(0, Number(dmg) || 0), element: (opts && opts.element) || null, source: (opts && opts.source) || null, knockback: true };
+            signals.emit('rpg:before-hit', ev);
+            if (!(ev.damage > 0)) { signals.emit('rpg:resisted', { entity, element: ev.element }); return; }
+            dmg = ev.damage;
             hp -= dmg;
             // Mémoire de la blessure : un chaman ne convertit pas une créature qu'on vient de frapper.
             entity.runtime.hurtAt = engine.time;
@@ -547,10 +587,10 @@ export default {
             if (entity.sprite) entity.sprite.tint = '#ff6b5a';
             const dx = entity.position[0] - from[0], dz = entity.position[2] - from[2];
             const l = Math.hypot(dx, dz) || 1;
-            if (entity.body) { entity.body.velocity[0] = (dx / l) * 5; entity.body.velocity[2] = (dz / l) * 5; entity.body.velocity[1] = 4; }
+            if (entity.body && ev.knockback) { entity.body.velocity[0] = (dx / l) * 5; entity.body.velocity[2] = (dz / l) * 5; entity.body.velocity[1] = 4; }
             const fx = engine.services.get('fx');
             if (fx) fx.burst([entity.position[0], entity.position[1] + 0.4, entity.position[2]], { count: 4, tile: 10, tint: '#9fe08f', speed: 2.5, life: 0.5, size: 0.12 });
-            signals.emit('rpg:hit', { entity, damage: dmg, hp });
+            signals.emit('rpg:hit', { entity, damage: dmg, hp, element: ev.element });
             if (hp <= 0) {
               const i = inv();
               if (i && props.drop && props.dropQty > 0) i.add(props.drop, props.dropQty);
@@ -558,7 +598,7 @@ export default {
               // 35 % de chance de laisser un cœur (générateur déterministe partagé).
               R.seed = (Math.imul(R.seed, 1103515245) + 12345) >>> 0;
               if ((R.seed >>> 8) % 100 < 35) dropHeart(entity.position);
-              signals.emit('rpg:kill', { entity });
+              signals.emit('rpg:kill', { entity, element: ev.element });
               engine.removeEntity(entity);
             }
           },

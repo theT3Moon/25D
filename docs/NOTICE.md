@@ -68,6 +68,12 @@ Le code généré passe une analyse statique (pas de réseau, pas de stockage, p
 | H | Pouvoir de ton espèce (souffle glacé, noix de coco, coup de langue, terrier, hurlement, rebond, séisme, ralliement) |
 | T maintenu | Rituel de conversion près d’une créature (2,5 s) |
 | J | Panneau de ton peuple : habitants, besoins, tâches, village |
+| I | Sac : manger, cuisiner (près d’un feu), poser coffre / lit / feu, sorts, accessoires et fusion |
+| U | Utiliser la pièce de base proche : coffre, lit, feu de camp |
+| Y | Lancer le sort choisi |
+| O | Sort suivant |
+| L | Poser un bloc (ou démolir, selon le choix du Sac) |
+| F2 | Mode dieu (palette ✨ : faire apparaître, donner, déclencher) |
 | Échap maintenu 3 s | Quitter le mode jeu (retour au mode développeur) |
 | F5 | Basculer Play / Edit (Stop restaure la scène d’avant le Play) |
 
@@ -105,6 +111,9 @@ Les commandes tactiles s’affichent automatiquement en Play sur un écran tacti
 | ✺ Pouvoir | Pouvoir de ton espèce (H) ; le bouton porte son nom (Souffle, Noix, Terrier…) |
 | ☯ Convertir | Maintenir 2,5 s près d’une créature (T) ; n’apparaît qu’à portée |
 | Peuple | Panneau du peuple (J) : un bouton par tâche pour chaque habitant |
+| Sac | Sac (I) : manger, poser, sorts, accessoires, fusion |
+| ✋ Utiliser | Le bouton Parler devient Utiliser près d’un coffre, d’un lit ou d’un feu de camp (U) |
+| ✦ Sort, Sort ⇄ | Lancer le sort choisi (Y), passer au suivant (O) ; visibles dès qu’un sort est connu |
 | ⟲ ⟳ | Rotation de la caméra par crans de 45° |
 | ⤢ | Plein cadre : masque le panneau de l’éditeur pendant le jeu |
 
@@ -365,7 +374,7 @@ Réglages : `interval` (150 s ; 0 = seulement à la demande), `firstDelay` (60 s
 
 Armure mécha. Se fabrique à l’atelier (**Mécha : metal×8 + minerai×4 + bois×4**), puis **N** (ou le bouton tactile **Mécha**) pour monter dedans ou en descendre.
 
-- Le héros, deux fois plus grand, est visible dans le cockpit.
+- Un robot de travail trapu, aux proportions du yéti : gros torse arrondi, épaulières à bande orange, tête en dôme dont la visière sombre montre deux yeux obliques en V qui ne se touchent pas.
 - Le **blindage** (12 demi-cœurs, jauge bleue sous la barre d’objets) encaisse tous les coups à la place des cœurs.
 - **G** : coup de poing de zone (5 dégâts, rayon 2,2 m) qui frappe toutes les créatures proches.
 - Blindage à zéro : on est éjecté ; il se recharge hors du mécha (1 point toutes les 4 s, après 15 s d’attente).
@@ -401,7 +410,7 @@ Peuples et villages. Le joueur est le **chaman** du peuple de son espèce : il c
 - **Conversion** : près d’une créature (2,8 m), maintenir **T** (ou le bouton tactile **Convertir**, qui n’apparaît qu’à portée) pendant 2,5 s. La créature s’apaise pendant le rituel. Réussite plus probable pour une créature de la même famille et quand ton peuple est heureux (harmonie). **Refus** si la créature est blessée, si tu viens d’attaquer, ou pour un T-rex. Un habitant d’un autre peuple ne vient que s’il y est malheureux.
 - **Habitants** : chacun a un nom, une humeur et trois **besoins** : 🍖 faim, 💤 repos, 💛 lien. Leur moyenne fait la **satisfaction** (+ logement, + tâche préférée de son espèce). Heureux, il travaille plus vite (×1,25) ; malheureux, il ralentit et se plaint (bulles) ; en détresse plus de 45 s, il **quitte le peuple** et redevient sauvage.
 - **Tâches** (panneau J, un bouton par tâche) : libre (te suit tant qu’il n’y a pas de village), bûcheron (bois), mineur (pierre, minerai, métal des météorites), cueilleur (nourriture), guerrier (défend le village), bâtisseur (huttes). Un habitant épuisé refuse de travailler.
-- **Village** : « Fonder le village ici » pose un totem et un feu de camp. Les récoltes vont dans le **stock commun** ; « Donner mes ressources » y verse ton bois, ta pierre, ton minerai, ton métal et ta gelée (→ nourriture). Le bâtisseur élève une **hutte** (6 bois + 3 pierre, 2 lits) quand il manque des lits. Les habitants mangent au stock et dorment dans les huttes.
+- **Village** : « Fonder le village ici » pose un totem et un feu de camp. Les récoltes vont dans le **stock commun** ; « Échanger avec le peuple » y verse ton bois, ta pierre, ton minerai, ton métal et ta gelée (→ nourriture), et te remet les cristaux de pouvoir que les mineurs ont trouvés. Le bâtisseur élève une **hutte** (6 bois + 3 pierre, 2 lits) quand il manque des lits. Les habitants mangent au stock et dorment dans les huttes.
 - **Lien** : ta présence, ton Ralliement ou ton Hurlement, et la **Fête** (nourriture = nombre d’habitants, 3 au minimum) le font remonter.
 - **Peuples voisins** : au lancement, deux peuples d’autres espèces s’installent à 24–42 m, chacun avec totem, feu, 2 huttes et 4 habitants. Leur chef est le jeu : il répartit les tâches selon leurs besoins et organise des fêtes.
 - **Plusieurs chefs** : chaque peuple a un identifiant et un chef (`player`, `ai`, et `remote` réservé au jeu à distance). Le peuple du joueur s’appelle `joueur` ; les voisins `pnj-<espèce>`.
@@ -409,6 +418,148 @@ Peuples et villages. Le joueur est le **chaman** du peuple de son espèce : il c
 Briques : **Villager** (`people`, `species`, `name`, `task`, `speed`) et **Totem** (`people`, `chief`, `species`) ; on peut donc poser un village à la main dans l’éditeur. Tout est sauvegardé : habitants, besoins, tâches, huttes, stock, harmonie.
 
 Réglages : `convertKey` (KeyT), `panelKey` (KeyJ), `neighbours` (2, de 0 à 5), `leaveAfter` (45 s).
+
+### survival
+
+Survie et bases.
+
+- **Satiété** (jauge 🍖 sous les cœurs, 0 à 100) : elle baisse lentement, plus vite en marchant (×1,4) ou en nageant (×2), deux fois moins près d’un feu. Rassasié (75 et plus) : un demi-cœur rendu toutes les 12 s (8 s près d’un feu). À zéro : un demi-cœur perdu toutes les 15 s, jusqu’à manger.
+- **Nourriture** : baies (buissons, X), champignons (sous-bois, grottes), gelée, provisions ; au feu de camp : **brochette** (baies ×2 + champignon) et **ragoût** (baies ×2 + champignons ×2 + gelée), qui rendent aussi de la vie.
+- **Sac** (I, bouton Sac, ou toucher la jauge) : manger, cuisiner si un feu est à moins de 3 m, poser les pièces de base devant soi ; les plugins magic et autres y ajoutent leurs rubriques.
+- **Pièces de base** (atelier, puis Sac → Poser ; U ou bouton ✋ Utiliser à côté) :
+  - **Coffre** : ranger ou prendre ses objets (tout, ou un objet à la fois). Le contenu est sauvegardé.
+  - **Lit** : dormir rend toute la vie et fait du lit le **point de retour** après une mort (impossible si une créature rôde à moins de 8 m).
+  - **Feu de camp** : cuisine, chaleur.
+  - Chaque pièce se ramasse (« Ramasser ») ; un coffre doit être vide.
+
+Brique **BasePiece** (`kind` : coffre, lit, feu) : on peut aussi poser une base à la main dans l’éditeur. Réglages : `enabled` (faim), `rate` (vitesse de la faim), `bagKey` (KeyI), `useKey` (KeyU).
+
+### magic
+
+Cristaux de pouvoir, magie élémentaire, accessoires et fusion.
+
+- **Cristaux** : feu (désert, savane), glace (toundra, montagne), foudre (plaine, marais), terre (forêt, plage). Surtout dans les grottes, rares en surface ; à miner (X), une pioche aide. Les mineurs du village en rapportent aussi (« Échanger avec le peuple »).
+- **Runes** (atelier : 2 cristaux + 1 gelée) : chaque rune apprend un sort, pour toujours tant qu’on la garde.
+
+| Sort | Mana | Effet |
+|---|---|---|
+| 🔥 Boule de feu | 3 | projectile, 3 dégâts, la cible brûle 3 s (1 dégât par seconde) |
+| ❄ Pic de glace | 3 | projectile, 2 dégâts, la cible est gelée 3 s |
+| ⚡ Foudre | 4 | frappe jusqu’à 3 créatures proches l’une de l’autre |
+| ⛰ Rempart | 5 | mur de pierre de 3 blocs devant soi pendant 12 s, repousse et blesse |
+
+- **Mana** : 10 points, +1 toutes les 2 s (jauge bleue ✦ ; la toucher change de sort). Y lance, O passe au sort suivant.
+- **Accessoires** (atelier) : anneau (+1 dégât par ★), amulette (+1 cœur par ★), bottes (+8 % de vitesse par ★). Un de chaque se porte (Sac → Accessoires).
+- **Fusion** (Sac → Fusion, au doigt : choisir deux objets puis ✨ Fusionner) : deux accessoires identiques donnent le rang suivant (★★★ au plus) ; un accessoire + un cristal donne un accessoire **enchanté** : le sort de cet élément coûte 1 mana de moins et fait 1 dégât de plus ; dès ★★, insensible à la lave (feu) ou au gel (glace). Deux éléments différents ne se mélangent pas.
+
+Réglages : `castKey` (KeyY), `nextKey` (KeyO).
+
+### boss
+
+Trois **gardiens** dorment dans leur antre (cercle doré au sol), à 45–95 m du départ, dans leurs biomes :
+
+| Gardien | Biomes | Attaque spéciale | Faiblesse | Récompense |
+|---|---|---|---|---|
+| Golem de magma | désert, savane, montagne | rochers de lave (cercles rouges au sol) | ❄ glace | anneau de feu ★★, 3 cristaux de feu |
+| Reine des neiges | toundra, montagne | souffle glacé (cône annoncé) ; enragée : appelle des loups | 🔥 feu | bottes de glace ★★, 3 cristaux de glace |
+| Slime-mère | marais, plaine, forêt | bond écrasant (cercle) ; enragée : petits slimes | ⚡ foudre | amulette de terre ★★, 3 cristaux de foudre |
+
+- Il se réveille quand on approche à 12 m (le cercle devient rouge, barre de vie en haut). Chaque attaque spéciale est annoncée au sol avant de frapper : le temps de s’écarter.
+- Sous 50 % de vie, il **enrage** : plus rapide, attaques plus fréquentes.
+- Il est **insensible à son propre élément** et prend **double dégâts** de sa faiblesse ; il ne recule pas sous les coups.
+- Si l’on s’éloigne ou si l’on meurt, il rentre se rendormir (sa vie ne remonte pas).
+- Vaincu : récompenses ci-dessus, vie pleine et **+1 cœur** par gardien (3 au plus). Un gardien vaincu ne revient pas dans cette partie (sauvegardé).
+
+Brique **Boss** (`boss`, `home`) avec une brique Health : on peut placer un gardien à la main. Réglage : `enabled`.
+
+### creator — créateur en mode dieu
+
+Onglet **Créateur** de l’éditeur : tes monstres, PNJ, objets et règles, enregistrés **avec la scène** (`scene.ext.creator`), exportables en fichier (« Exporter mes créations ») et importables dans une autre scène.
+
+- **Monstres** : nom, apparence (toute animation de l’atlas, aperçu à côté), taille, couleur, vie, dégâts au contact, vitesse, comportement, élément, morsure (coup, gel, brûlure), butin et expérience. « Placer » le pose au centre de la vue.
+  - Comportements : *errant* (se promène autour de chez lui), *chasseur* (poursuit le joueur repéré), *gardien* (défend sa place puis y revient), *peureux* (fuit), *immobile*.
+  - Élément : insensible au sien, double dégâts de l’élément qui le domine (cycle 🔥 > ❄ > ⚡ > ⛰ > 🔥, affiché dans la liste).
+- **PNJ** : nom, apparence, répliques (séparées par `|`), comportement (*immobile*, *promeneur*, *suiveur* qui accompagne le héros) et rôle :
+  - *conteur* : parle seulement ;
+  - *marchand* : à chaque conversation, échange « N objets demandés → M objets donnés » si tu les as ;
+  - *quête* : même échange, une seule fois, puis son remerciement.
+- **Objets** : nom, sorte (nourriture, potion, matériau), effets (satiété, soin, mana), recette (`baies*2 + gelee*1`) et quantité fabriquée. La recette apparaît à l’atelier (C) ; on les utilise dans le Sac (I), rubrique « Mes objets ».
+- **Règles « quand… alors… »** — chaque règle se lit comme une phrase :
+  - quand : au lancement du jeu, le joueur entre dans une zone (« Zone ici » prend le centre de la vue), on a battu N monstres d’un nom, on a N objets, on a parlé à un PNJ, toutes les N secondes ;
+  - alors : afficher un message, donner des objets, faire apparaître des monstres (création, espèce du bestiaire ou gardien), séisme, éruption, météorite, soigner, émettre un signal pour un autre plugin ;
+  - « une seule fois » ou à chaque fois. Les règles déjà jouées sont sauvegardées avec la partie.
+
+**Mode dieu en jeu** : bouton ✨ du bord droit (ou **F2**). Faire apparaître tes créations, le bestiaire ou un gardien près du héros ; donner des objets (×5) ; déclencher éruption, séisme, météorite ou une de tes règles ; invincibilité, vie / mana pleins, plus faim, créatures calmes une minute. Le jeu est en pause tant que la palette est ouverte. Caché en **mode jeu verrouillé** (pour que l’enfant ne tombe pas dessus), sauf réglage `godInKiosk`.
+
+Briques : **Brain** (`behaviour`, `speed`, `aggro`, `element`, `home`) et **NpcRole** (`role`, `want`, `wantQty`, `give`, `giveQty`, `thanks`), utilisables à la main dans l’inspecteur. Réglages : `godButton`, `godInKiosk`, `godKey`.
+
+### coop — jouer à deux
+
+Bouton 👥 du bord droit, en Play. Pas de compte ni de serveur de jeu : les deux appareils se parlent directement (WebRTC).
+
+1. **Celui qui accueille** touche « Inviter un ami » : un code apparaît. Il l’envoie (📋 Copier ou 📤 Partager : message, mail…).
+2. **L’ami** touche « Rejoindre un ami », colle l’invitation, puis renvoie le **code de réponse** qu’il obtient.
+3. Celui qui accueille colle la réponse : c’est parti. L’ami arrive à côté de lui, **dans son monde** (terrain, constructions, créations).
+
+Pendant la partie :
+- chacun garde **son sac, son espèce et sa vie** ; les créatures sont celles de l’hôte, les coups de l’ami comptent (une petite expérience de combat pour lui aussi) ;
+- creuser et construire se voient chez les deux ;
+- 👋 ❤ 👍 ⚠ 🆘 😄 s’affichent au-dessus du personnage ; « Offrir » donne un objet de son sac à l’ami ;
+- un ami tombé (os, statue, glace) peut être **relevé** : s’approcher et toucher « 🤝 Relever » ; il repart sur place avec la moitié de sa vie ;
+- le jeu ne se met pas en pause quand le panneau est ouvert.
+
+En quittant (bouton « Quitter la partie à deux » ou retour à l’éditeur), l’ami **retrouve son propre monde, intact**.
+
+**Réseau** : par défaut **même Wi-Fi seulement**, aucune adresse ne sort de la maison. Pour jouer entre deux maisons, cocher le réglage `internet` : un serveur public de mise en relation (STUN, `stunUrl`, Google par défaut) voit alors l’adresse internet des deux appareils, jamais la partie. Certains réseaux (école, 4G d’opérateur) bloquent quand même la connexion directe.
+
+**Sécurité** : chaque message de l’ami est revérifié (types, bornes, débit) ; l’ami ne peut ni créer de créatures ni toucher une créature hors de portée ; la scène reçue ne contient que des données (terrain, studio, créations). Réglages : `playerName`, `internet`, `stunUrl`, `sendRate`.
+
+### daynight — jour et nuit
+
+En Play, le temps avance : **jour** (5 min) → **crépuscule** → **nuit** (2 min 30) → **aube**. Le bandeau du haut indique « ☀ Jour 1 · nuit dans 4:12 » : c’est le temps qu’il reste pour construire un abri et poser des lampes. Il passe à l’orange au crépuscule.
+
+- L’éclairage de la scène (onglet Scène, environnement) est le plein jour ; la nuit le fait glisser vers un bleu sombre, et les lumières (torches, lampes, feux, lave) prennent le relais.
+- **Dormir dans un lit** la nuit fait passer directement à l’aube.
+- L’éditeur reste toujours en plein jour. En jeu à deux, l’ami suit l’heure de l’hôte.
+
+Réglages : `enabled`, `dayLength`, `duskLength`, `nightLength`, `dawnLength`, `startPhase`, `speed` (0 = temps figé).
+
+### building — construire en blocs
+
+Maisons, murs, bases : des blocs d’un mètre posés case par case **devant le héros**, empilés jusqu’à 8 de haut. Ils sont solides (on monte dessus, les créatures ne passent pas) et gardés par la sauvegarde de partie.
+
+| Bloc | Recette (atelier C) |
+|---|---|
+| Bloc de bois | bois ×1 → 2 |
+| Brique | pierre ×2 → 4 |
+| Pierre taillée | pierre ×1 → 1 |
+| Bloc de sable | sable ×2 → 2 |
+| Lampe (posable, éclaire) | bois ×2 + goutte de lave ×1 → 2 |
+
+1. Sac (**I**), rubrique **Construire** : choisir le matériau (ou **🔨 Démolir**).
+2. **L** ou le bouton tactile **🧱 Bloc** : poser ; en mode Démolir, le bloc du dessus revient dans le sac.
+
+Astuce : un mur de **2 blocs** de haut arrête les créatures de la nuit ; laisse une porte et mets une lampe devant.
+
+Réglage : `placeKey` (KeyL).
+
+### nightlife — la nuit : créatures, lumières, lave
+
+**Créatures de la nuit** (rigolotes, pas effrayantes) : elles sortent dans l’obscurité, à 14–23 m du héros et loin des lumières, puis **rentrent se coucher à l’aube**.
+
+| Créature | Comportement | Vie | Butin |
+|---|---|---|---|
+| Squelette farceur | s’approche en cliquetant, ½ cœur au contact | 4 | os |
+| Ombrelet | petite boule d’ombre aux yeux dorés, rapide | 2 | poussière d’étoile |
+| Hibou-lune | vole tranquillement, ne fait pas mal | 2 | plume de hibou |
+
+**La lumière les chasse** : une créature éclairée s’enfuit ; si elle reste coincée dans la lumière, elle disparaît en étincelles. Sources : torche du héros, lampes posées, feux de camp, lave, champignons lumineux (16 lumières rendues à la fois, les plus proches).
+
+- **Torche** (bois ×1 + goutte de lave ×1 → 3) : avoir une torche dans le sac suffit, elle **s’allume toute seule dans le noir** et le héros la tient en main.
+- **Lave** : des **mares de lave** dans les déserts, savanes et montagnes (plus le volcan). Sans protection, elles brûlent (statue de lave).
+- **Armure en gelée de slime** (gelée ×8) : la mettre dans le Sac, rubrique **Nuit**. La lave ne brûle plus : on marche dedans, et **V** au bord d’une mare récolte une **goutte de lave** (pour les torches et les lampes). Sans l’armure : « Trop chaud ! ».
+
+Réglages : `creatures`, `maxCreatures`, `spawnEvery`, `lightTolerance`, `lights`, `autoTorch`, `lavaPools`.
 
 ### kiosk
 
@@ -496,6 +647,24 @@ Tout passe par le bus : un plugin émet, d’autres écoutent. Jokers : `volcano
 | `village:founded`, `village:hut`, `village:feast`, `village:task` | `{ people, entity }`, `{ people, entity, roof }`, `{ people, cost }`, `{ people, villager, task }` | village |
 | `village:produced`, `village:ate`, `village:fight` | `{ people, item, villager }`, `{ people }`, `{ people, villager }` | village |
 | `village:left`, `village:neighbours`, `village:panel` | `{ people, name, reason, species }`, `{ count }`, `{ open }` | village |
+| `survival:ate`, `survival:cooked`, `survival:starving` | `{ food, value }`, `{ recipe }`, — | survival |
+| `survival:placed`, `survival:picked`, `survival:slept`, `survival:stored`, `survival:taken` | `{ kind, entity }`, `{ kind }`, `{ entity }`, `{ item, qty }` | survival |
+| `survival:use-target`, `survival:panel` | `{ available, kind }`, `{ open, mode }` | survival |
+| `magic:cast`, `magic:fizzle`, `magic:selected`, `magic:spells` | `{ spell, element, cost, mana }`, `{ spell }`, `{ spell }`, `{ count }` | magic |
+| `magic:fused`, `magic:accessories` | `{ a, b, result }`, `{ worn, effects }` | magic |
+| `boss:lairs`, `boss:awake`, `boss:sleep`, `boss:phase` | `{ count }`, `{ boss, entity }`, `{ boss }`, `{ boss, phase }` | boss |
+| `boss:special`, `boss:impact`, `boss:defeated` | `{ boss, kind }`, `{ boss, kind }`, `{ boss, defeated }` | boss |
+| `rpg:before-hit` | `{ entity, damage, element, source, knockback }` : un plugin ajuste les dégâts reçus par une créature | rpg |
+| `rpg:resisted` | `{ entity, element }` | rpg |
+| `creator:changed`, `creator:spawned`, `creator:rule` | `{ counts }`, `{ kind, id, entity }`, `{ id, text }` | creator |
+| `creator:talked`, `creator:deal`, `creator:used`, `creator:god` | `{ entity, name }`, `{ entity, role, take, give }`, `{ item }`, `{ open }` | creator |
+| `daynight:phase` | `{ phase, day, previous }` (`day`, `dusk`, `night`, `dawn`) | daynight |
+| `building:placed`, `building:removed`, `building:selected` | `{ kind, entity, cell, level }`, `{ kind, cell }`, `{ kind }` | building |
+| `nightlife:spawned`, `nightlife:scared`, `nightlife:lava`, `nightlife:armor` | `{ species, entity }`, `{ entity, reason }` (`light`, `dawn`), `{ entity }`, `{ on }` | nightlife |
+| `hero:before-dig` | `{ cancel, byMineKey, entity }` : un plugin peut prendre la main avant de creuser | hero |
+| `engine:lights` | `{ add(position, rayon, couleur) }` : ajouter des lumières ponctuelles pour ce frame | moteur |
+| `coop:connected`, `coop:closed` | `{ role }` (`host` ou `guest`), `{ reason }` | coop |
+| `coop:gift`, `coop:emote`, `coop:rescued`, `coop:hit` | `{ from, item, qty }`, `{ from, e }`, `{ by }`, `{ entity }` | coop |
 | `audio:unlocked`, `audio:music`, `audio:played`, `audio:imported` | `{ theme }`, `{ name, custom }`, `{ key, name }` | audio |
 | `studio:changed`, `studio:placed` | `{ prefab, entity }` | studio |
 | `guide:step`, `guide:done` | `{ id, index }` | guide |
@@ -546,6 +715,17 @@ Bouclier : bois*2 + minerai*1 -> item bouclier 1
 Baguette : bois*1 + minerai*1 + gelee*2 -> item baguette 1
 Bateau : bois*8 + gelee*1 -> item bateau 1
 Mécha : metal*8 + minerai*4 + bois*4 -> item mecha 1
+Rune de feu : cristal_feu*2 + gelee*1 -> item rune_feu 1
+Rune de glace : cristal_glace*2 + gelee*1 -> item rune_glace 1
+Rune de foudre : cristal_foudre*2 + gelee*1 -> item rune_foudre 1
+Rune de terre : cristal_terre*2 + gelee*1 -> item rune_terre 1
+Anneau : minerai*2 + metal*1 -> item anneau1 1
+Amulette : minerai*1 + gelee*2 + metal*1 -> item amulette1 1
+Bottes : bois*2 + gelee*2 + minerai*1 -> item bottes1 1
+Coffre : bois*6 -> item coffre 1
+Lit : bois*4 + gelee*2 -> item lit 1
+Feu de camp : bois*3 + pierre*2 -> item feu 1
+Mur de bois : bois*3 -> block PLANKS 1 2 1
 Plancher : bois*2 -> block PLANKS 1 0.25 1
 Marche : brique*2 -> block BRICK 1 0.5 1
 Mur : brique*4 -> block BRICK 1 1 1
@@ -553,7 +733,7 @@ Passerelle : brique*2 + coin*2 -> block PLANKS 2 0.25 1
 Bloc de lave : brique*6 + coin*3 -> block LAVA 1 1 1
 ```
 
-Objets connus : `bois`, `pierre`, `minerai`, `terre`, `sable`, `neige`, `brique` (volcanique), `coin` (pièces), `gelee` (slimes), `hache`, `pioche`, `epee`, `bouclier`, `baguette`, `bateau`, `carapace`, `fourrure`, `aile`, `metal` (météorites), `os`, `corne`, `mecha`. Seules les 9 premières recettes ont un raccourci clavier ; toutes sont cliquables. Tout nouveau nom d’objet est accepté. Un bloc fabriqué est posé devant le joueur, aligné sur une grille de 0,5, et tagué `crafted`. Le signal `craft:<id>` utilise le nom en minuscules sans accents (`craft:hache`, `craft:bloc-de-lave`).
+Objets connus : `bois`, `pierre`, `minerai`, `terre`, `sable`, `neige`, `brique` (volcanique), `coin` (pièces), `gelee` (slimes), `hache`, `pioche`, `epee`, `bouclier`, `baguette`, `bateau`, `carapace`, `fourrure`, `aile`, `metal` (météorites), `os`, `corne`, `mecha`, `baies`, `champignon`, `brochette`, `ragout`, `cristal_feu` / `_glace` / `_foudre` / `_terre`, `rune_<élément>`, accessoires `anneau1` à `anneau3` (+ `_<élément>`), `amulette…`, `bottes…`, `coffre`, `lit`, `feu`. Seules les 9 premières recettes ont un raccourci clavier ; toutes sont cliquables. Tout nouveau nom d’objet est accepté. Un bloc fabriqué est posé devant le joueur, aligné sur une grille de 0,5, et tagué `crafted`. Le signal `craft:<id>` utilise le nom en minuscules sans accents (`craft:hache`, `craft:bloc-de-lave`).
 
 ## 10. Services entre plugins
 
@@ -564,7 +744,7 @@ Un service est un objet partagé : `ctx.engine.services.get('nom')`. Il peut êt
 | `inventory` | `count(item)`, `add(item, qty)`, `all()`, `banner(texte)` |
 | `terrain` | `heightAt(x, z, y?)` (avec `y` : sol de la grotte si on est dessous), `cellOf(x, z)`, `raycast(ro, rd)`, `exists`, `size`, `perturb(x, z, rayon, amplitude)`, `biomeAt(x, z)`, `surfaceAt(x, z)`, `inCave(x, z, y)`, `generate({ size, seed, preserveScene, populate })`, `crater(x, z, rayon, profondeur)`, `biomes` |
 | `water` | `levelAt(x, z)` → hauteur d’eau ou `null`, `liquidAt(x, z)` → `'eau'`, `'slime'` ou `null`, `viscosity(x, z)`, `isFreezing(x, z)`, `setLiquid(x, z, rayon, 'eau'\|'slime')` → cellules changées |
-| `skills` | `level(id)`, `xp(id)`, `add(id, xp)`, `list()`, `damagePlayer(n, depuis, cause)`, `strike(pos, rayon, dégâts)`, `strikeAll(pos, rayon, dégâts)` (toutes les créatures du rayon), `heal(n)`, `hp`, `maxHp` (demi-cœurs), `dead` |
+| `skills` | `level(id)`, `xp(id)`, `add(id, xp)`, `list()`, `damagePlayer(n, depuis, cause)`, `strike(pos, rayon, dégâts, depuis, { element })`, `strikeAll(…)` (toutes les créatures du rayon), `hitEntity(entité, dégâts, depuis, { element })`, `healthOf(entité)`, `heal(n)`, `hp`, `maxHp` (demi-cœurs), `dead`, `setBonusHearts(n, source)`, `setDamageBonus(n, source)`, `damageBonus`, `damage(n, depuis, cause)` (borné, pour les dégâts venus d’ailleurs), `rescue()` (relever sur place), `setProxy(relais)` (créatures distantes du jeu à deux) |
 | `equipment` | `equipped`, `owned()`, `equip(id)`, `dig()`, `build()` |
 | `terrain` (suite) | `materialAt(x, z, y?)`, `adjustCell(x, z, delta, y?)` |
 | `fx` | `burst(position, { count, tile, tint, speed, life, size })` |
@@ -576,9 +756,17 @@ Un service est un objet partagé : `ctx.engine.services.get('nom')`. Il peut êt
 | `meteor` | `call({ target, dinos })`, `shower(n)`, `falling`, `groups` |
 | `mecha` | `active`, `armor`, `owned`, `enter()`, `exit()`, `toggle()` |
 | `kiosk` | `active`, `enter()`, `exit()`, `holdTime` |
-| `avatar` | `id`, `def`, `open`, `cooldown`, `choose(id)`, `openPicker()`, `useAbility()`, `peoples` |
+| `avatar` | `id`, `def`, `open`, `cooldown`, `choose(id)`, `openPicker()`, `useAbility()`, `setSpeedBonus(v, source)`, `peoples` |
+| `survival` | `food`, `open`, `canUse`, `eat(nourriture)`, `cook(recette)`, `place(pièce)`, `pickUp(entité)`, `sleep(lit)`, `use()`, `chest(coffre)`, `nearFire()`, `openPanel()`, `closePanel()`, `toggle()`, `addSection({ id, label, render })` |
+| `magic` | `mana`, `spell`, `known`, `worn`, `effects`, `cast()`, `next()`, `select(élément)`, `equip(objet)`, `unequip(type)`, `fuse(a, b)` |
+| `boss` | `defeated`, `alive()`, `settle()`, `spawn(id, position)`, `list` |
 | `village` | `open`, `canConvert`, `peoples()`, `villagers(peuple)`, `setTask(entité, tâche)`, `found(position)`, `feast()`, `give()`, `convert(cible)`, `settleNeighbours()`, `openPanel()`, `closePanel()`, `toggle()` |
 | `audio` | `play(nom, { volume, rate })`, `unlock()`, `state`, `theme`, `sounds`, `themes`, `import(clé, fichier)`, `reset(clé)`, `hasCustom(clé)` |
+| `creator` | `project`, `setProject(p)`, `addMonster(d)`, `addNpc(d)`, `addItem(d)`, `addRule(d)`, `placeMonster(id, pos)`, `placeNpc(id, pos)`, `spawn(id, pos)`, `useItem(id)`, `invincible`, `openGod()`, `closeGod()`, `godOpen` |
+| `daynight` | `time`, `phase`, `darkness` (0–1), `isNight`, `state`, `setPhase(phase, fraction)`, `skipToMorning()` |
+| `building` | `selected`, `select(bloc)`, `place(bloc)`, `demolish()`, `placeables`, `key` |
+| `nightlife` | `lights`, `armor`, `setArmor(oui)`, `torchLit`, `spawn()`, `spawnAt(espèce, position)`, `sendHome()`, `placeLavaPools()`, `creatures` |
+| `coop` | `role`, `connected`, `partner`, `code`, `status`, `invite()`, `join(code)`, `acceptAnswer(code)`, `leave()`, `emote(e)`, `give(objet)`, `rescue()`, `openPanel()`, `closePanel()` |
 | `save` | `save(emplacement)`, `load(emplacement)`, `read(…)`, `remove(…)`, `capture()`, `restore(données)`, `open()`, `close()`, `toggle()` |
 
 ## 11. Écrire un plugin
@@ -645,7 +833,7 @@ export default {
 
 ### Rendu
 
-Résolution interne choisie dans la barre (270 par défaut), largeur déduite du ratio de la fenêtre. Textures filtrées au plus proche. Éclairage hémisphérique + soleil, paliers de lumière, occlusion de contact, brouillard exponentiel. Sprites en billboards cylindriques avec test alpha binaire (pas de tri). Le terrain est dessiné par tronçons de 16×16 (couches de blocs) avec élimination hors champ ; l’eau et les cascades sont animées dans le shader. Perte du contexte WebGL gérée.
+Résolution interne choisie dans la barre (270 par défaut), largeur déduite du ratio de la fenêtre. Textures filtrées au plus proche. Éclairage hémisphérique + soleil, paliers de lumière, occlusion de contact, brouillard exponentiel. Lumières ponctuelles : `engine.addLight(position, rayon, [r, g, b])` (valable un frame, ou via le signal `engine:lights`) ; les 16 plus proches de la caméra éclairent terrain et sprites, en paliers. Sprites en billboards cylindriques avec test alpha binaire (pas de tri). Le terrain est dessiné par tronçons de 16×16 (couches de blocs) avec élimination hors champ ; l’eau et les cascades sont animées dans le shader. Perte du contexte WebGL gérée.
 
 ### Modes Edit / Play
 
@@ -661,8 +849,12 @@ Play prend un instantané de la scène, Stop le restaure. Les plugins remettent 
 | Rien ne se passe au séisme | Les événements n’ont lieu qu’en Play (F5) |
 | Impossible de fabriquer | Ingrédients insuffisants ou pas de place devant le joueur |
 | La conversion échoue toujours | La créature est blessée (attends 20 s sans la frapper), tu viens d’attaquer, ou c’est un T-rex ; un peuple malheureux convainc moins |
-| Un habitant est parti | Il était en détresse : nourris le village (cueilleurs, « Donner mes ressources »), construis des huttes, fais une fête |
+| Un habitant est parti | Il était en détresse : nourris le village (cueilleurs, « Échanger avec le peuple »), construis des huttes, fais une fête |
 | Pas de fenêtre de choix d’espèce | Partie chargée (l’espèce sauvegardée est reprise), lien `?avatar=…`, ou réglage `askAtStart` décoché |
+| Le sort ne part pas | Mana insuffisant (jauge ✦) ou aucune rune dans le sac : 2 cristaux + 1 gelée à l’atelier |
+| « Impossible de dormir » | Une créature rôde à moins de 8 m : l’éloigner ou la calmer |
+| Un gardien ne prend aucun dégât | Il est insensible à son élément : utiliser sa faiblesse (barre de vie) ou l’épée |
+| Plus de faim du tout | Réglage `enabled` du plugin survival décoché ; `rate` règle la vitesse |
 | Pas de commandes tactiles | Plugin touch : réglage `mode` sur « toujours » ; elles n’apparaissent qu’en Play |
 | L’IA ne répond pas | Ollama lancé ? `OLLAMA_ORIGINS` contient l’adresse de la page ? |
 | La partie ne se sauvegarde pas | Navigation privée ou stockage plein : exporter la partie en fichier, effacer un emplacement |
@@ -671,4 +863,11 @@ Play prend un instantané de la scène, Stop le restaure. Les plugins remettent 
 | Pas de son | Toucher l’écran ou appuyer sur une touche une fois (règle des navigateurs) ; vérifier M et l’onglet Son ; sur iPhone, le bouton silencieux coupe aussi le son |
 | Un son importé ne joue pas | Format non lu par ce navigateur (indiqué ⚠ dans l’onglet Son) : convertir en mp3 ou m4a |
 | Le monde est lent | Réduire la taille du monde (onglet Terrain) ou la résolution (barre du haut) |
+| Le jeu à deux ne se connecte pas | Même Wi-Fi ? (réseau invité ou « isolement des clients » de la box : désactiver) ; entre deux maisons, cocher `internet` dans le plugin coop ; recopier les codes en entier |
+| Mon monde a disparu après le jeu à deux | Il revient en quittant la partie à deux ; si l’onglet a été fermé, l’autosave de l’éditeur garde le dernier monde édité |
+| Le bouton ✨ n’apparaît pas | Seulement en Play, et caché en mode jeu verrouillé (réglage `godInKiosk`) |
+| Mon objet créé n’est pas à l’atelier | Il lui faut une recette (`ingrédient*N + …`) ; sinon, le donner par le mode dieu ou une règle |
+| Rien ne se passe la nuit | Réglage `creatures` du plugin nightlife ; elles n’apparaissent pas dans la lumière (torche dans le sac !) |
+| « Trop chaud ! » au bord de la lave | Mettre l’armure en gelée (Sac → Nuit) ; elle se fabrique avec 8 gelées de slime |
+| Impossible de poser un bloc | Choisir un matériau dans le Sac (Construire) et en avoir ; reculer si le bloc toucherait le héros ; 8 blocs de haut au plus |
 | Plugin en erreur | Message dans le journal et l’onglet Plugins ; corriger puis Recharger |

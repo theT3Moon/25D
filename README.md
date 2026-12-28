@@ -22,12 +22,16 @@
 - Sculpture du terrain, studio d'animations et d'archétypes, tutoriel interactif en 13 étapes.
 - Plugins rechargeables à chaud. Une brique en erreur est désactivée sans arrêter le moteur.
 - Génération de plugins par une IA locale (Ollama), facultative.
+- Créateur en mode dieu : monstres, PNJ (marchand, quête), objets et règles « quand… alors… » sans écrire de code.
 
 **Jeu de démonstration**
 - Monde ouvert de 192×192 cases généré à partir d'une graine : 8 biomes, rivières, cascades, grottes, sables mouvants.
 - Récolte, fabrication, compétences, combat, nage, escalade, bateau.
 - 8 espèces jouables avec leurs pouvoirs, un village à développer et des peuples voisins.
-- 12 espèces de créatures, volcan, séismes, météorites, dinosaures et armure mécha.
+- 15 espèces de créatures, volcan, séismes, météorites, dinosaures et mécha.
+- Survie (faim, cuisine, coffre, lit, feu de camp), magie élémentaire, accessoires à fusionner, 3 gardiens.
+- Cycle jour et nuit, construction en blocs (maisons, bases), créatures de la nuit chassées par la lumière, torches et lampes, armure en gelée pour la lave.
+- Jeu à deux en pair à pair par code d'invitation : même Wi-Fi par défaut, Internet en option.
 - Sauvegarde de partie : 3 emplacements, une sauvegarde automatique, export en fichier.
 - Commandes tactiles et mode jeu verrouillé pour tablette.
 

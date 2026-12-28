@@ -17,6 +17,7 @@ export const SOUNDS = Object.freeze({
   death_hit: 'Mort (tas d’os)', death_lava: 'Mort (lave)', death_ice: 'Mort (gel)', cave: 'Entrée de grotte',
   meteor_warn: 'Météorite en approche', meteor_fall: 'Chute de météorite', meteor_impact: 'Impact de météorite', roar: 'Rugissement de dinosaure',
   mecha_on: 'Mécha : démarrage', mecha_off: 'Mécha : arrêt', mecha_step: 'Mécha : pas', mecha_punch: 'Mécha : coup de poing', mecha_hit: 'Mécha : choc sur le blindage', mecha_broken: 'Mécha : à plat',
+  eat: 'Manger', cook: 'Cuisiner', sleep: 'Dormir', place: 'Poser une pièce', spell_fire: 'Sort de feu', spell_ice: 'Sort de glace', spell_bolt: 'Sort de foudre', spell_earth: 'Sort de terre', fizzle: 'Pas assez de mana', fuse: 'Fusion d’accessoires', boss_wake: 'Réveil d’un gardien', boss_hit: 'Attaque de gardien', boss_win: 'Gardien vaincu', resist: 'Coup sans effet',
   ability: 'Pouvoir d’avatar', freeze_breath: 'Souffle glacé', howl: 'Hurlement', pound: 'Rebond', chant: 'Rituel du chaman', convert: 'Conversion réussie', convert_fail: 'Rituel échoué', feast: 'Fête du village', hut: 'Hutte construite', leave: 'Un habitant s’en va', task: 'Tâche donnée',
 });
 
@@ -241,6 +242,20 @@ const RECIPES = {
   mecha_step: (o, t, v) => { tone(o, t, { type: 'sine', f0: 70 + v * 10, f1: 40, dur: 0.14, vol: 0.35 }); return noise(o, t, { dur: 0.06, vol: 0.15, f0: 1800, q: 4 }); },
   mecha_punch: (o, t) => { noise(o, t, { dur: 0.18, vol: 0.5, filter: 'lowpass', f0: 1600, f1: 200 }); return tone(o, t, { type: 'square', f0: 200, f1: 60, dur: 0.16, vol: 0.25 }); },
   mecha_hit: (o, t) => { tone(o, t, { type: 'square', f0: 620, f1: 520, dur: 0.15, vol: 0.12 }); tone(o, t, { type: 'square', f0: 931, dur: 0.12, vol: 0.06 }); return noise(o, t, { dur: 0.08, vol: 0.3, f0: 3000, q: 3 }); },
+  eat: (o, t) => { for (let i = 0; i < 3; i++) noise(o, t, { dur: 0.05, vol: 0.2, f0: 1400, q: 2, delay: i * 0.11 }); return t + 0.4; },
+  cook: (o, t) => { noise(o, t, { dur: 0.8, vol: 0.18, filter: 'highpass', f0: 3000, attack: 0.1 }); return arp(o, t + 0.5, [72, 79], 0.1, { type: 'triangle', dur: 0.12, vol: 0.12 }); },
+  sleep: (o, t) => arp(o, t, [67, 64, 60, 55], 0.25, { type: 'sine', dur: 0.3, vol: 0.12 }),
+  place: (o, t) => { noise(o, t, { dur: 0.08, vol: 0.3, f0: 700, q: 2 }); return tone(o, t, { type: 'sine', f0: 180, f1: 90, dur: 0.12, vol: 0.2 }); },
+  spell_fire: (o, t) => { noise(o, t, { dur: 0.45, vol: 0.35, filter: 'lowpass', f0: 2500, f1: 400, attack: 0.02 }); return tone(o, t, { type: 'sawtooth', f0: 220, f1: 90, dur: 0.35, vol: 0.12 }); },
+  spell_ice: (o, t) => { tone(o, t, { type: 'sine', f0: 1800, f1: 2600, dur: 0.25, vol: 0.1 }); return noise(o, t, { dur: 0.3, vol: 0.2, filter: 'highpass', f0: 4000 }); },
+  spell_bolt: (o, t) => { noise(o, t, { dur: 0.25, vol: 0.5, filter: 'highpass', f0: 1500 }); return tone(o, t, { type: 'square', f0: 120, f1: 60, dur: 0.3, vol: 0.18 }); },
+  spell_earth: (o, t) => { tone(o, t, { type: 'sine', f0: 90, f1: 40, dur: 0.5, vol: 0.45 }); return noise(o, t, { dur: 0.4, vol: 0.3, filter: 'lowpass', f0: 900, f1: 150 }); },
+  fizzle: (o, t) => tone(o, t, { type: 'square', f0: 300, f1: 150, dur: 0.15, vol: 0.08 }),
+  fuse: (o, t) => arp(o, t, [72, 76, 79, 84, 88], 0.06, { type: 'triangle', dur: 0.12, vol: 0.14 }),
+  boss_wake: (o, t) => { tone(o, t, { type: 'sawtooth', f0: 55, f1: 80, dur: 1.2, vol: 0.3, attack: 0.2 }); return arp(o, t + 0.4, [45, 48, 51], 0.25, { type: 'square', dur: 0.3, vol: 0.12 }); },
+  boss_hit: (o, t) => { noise(o, t, { dur: 0.5, vol: 0.5, filter: 'lowpass', f0: 1800, f1: 120 }); return tone(o, t, { type: 'sine', f0: 70, f1: 35, dur: 0.5, vol: 0.4 }); },
+  boss_win: (o, t) => arp(o, t, [60, 64, 67, 72, 67, 72, 76, 79, 84], 0.11, { type: 'square', dur: 0.14, vol: 0.12 }),
+  resist: (o, t) => tone(o, t, { type: 'square', f0: 900, f1: 880, dur: 0.06, vol: 0.06 }),
   ability: (o, t) => arp(o, t, [72, 76, 79], 0.05, { type: 'triangle', dur: 0.09, vol: 0.14 }),
   freeze_breath: (o, t) => { noise(o, t, { dur: 0.7, vol: 0.3, filter: 'highpass', f0: 2500, f1: 5000, attack: 0.05 }); return tone(o, t, { type: 'sine', f0: 1400, f1: 1900, dur: 0.6, vol: 0.06 }); },
   howl: (o, t) => tone(o, t, { type: 'sawtooth', f0: 330, f1: 560, dur: 0.9, vol: 0.12, attack: 0.15 }),
@@ -514,6 +529,12 @@ const SIGNAL_MAP = [
   ['avatar:ability', 'ability'], ['avatar:howl', 'howl'], ['avatar:pound', 'pound'],
   ['village:converted', 'convert'], ['village:convert-failed', 'convert_fail'], ['village:feast', 'feast'], ['village:hut', 'hut'],
   ['village:left', 'leave'], ['village:task', 'task'],
+  ['survival:ate', 'eat'], ['survival:cooked', 'cook'], ['survival:slept', 'sleep'], ['survival:placed', 'place'],
+  ['magic:fizzle', 'fizzle'], ['magic:fused', 'fuse'], ['boss:awake', 'boss_wake'], ['boss:impact', 'boss_hit'],
+  ['boss:defeated', 'boss_win'], ['rpg:resisted', 'resist'],
+  ['coop:connected', 'fuse'], ['coop:emote', 'coin'], ['coop:gift', 'craft'], ['coop:rescued', 'heal'], ['coop:hit', 'hit'],
+  ['creator:rule', 'coin'], ['creator:deal', 'craft'],
+  ['building:placed', 'place'], ['building:removed', 'dig'], ['nightlife:scared', 'fizzle'], ['nightlife:lava', 'cook'], ['nightlife:armor', 'slime'],
 ];
 
 export default {
@@ -562,6 +583,7 @@ export default {
     for (const [sig, name] of SIGNAL_MAP) ctx.on(sig, () => play(name));
     ctx.on('village:ritual', ({ state }) => { if (state === 'start') play('chant'); });
     ctx.on('avatar:ability', ({ id }) => { if (id === 'souffle') play('freeze_breath'); });
+    ctx.on('magic:cast', ({ spell }) => play({ feu: 'spell_fire', glace: 'spell_ice', foudre: 'spell_bolt', terre: 'spell_earth' }[spell] || 'ability'));
     ctx.on('player:died', ({ cause }) => play(cause === 'lava' ? 'death_lava' : cause === 'ice' ? 'death_ice' : 'death_hit'));
     ctx.on('hero:bolt-hit', () => play('hit', { volume: 0.7 }));
     ctx.on('engine:mode', () => updateMusic());

@@ -70,6 +70,26 @@ uniform vec4 uCut;           // découpe « toit » : centre xz (x, z), rayon (w
 uniform float uCutY;         // tout fragment au-dessus de cette hauteur, dans le rayon, est retiré
 uniform float uTime;
 
+// Lumières ponctuelles (torches, lampes, lave) : 16 au plus, chaleur additive quantifiée comme le soleil.
+uniform vec4 uLights[16];    // xyz, rayon
+uniform vec3 uLightCol[16];
+uniform int uLightCount;
+vec3 pointLights(vec3 p, vec3 n, float bands) {
+  vec3 acc = vec3(0.0);
+  for (int i = 0; i < 16; i++) {
+    if (i >= uLightCount) break;
+    vec3 d = uLights[i].xyz - p;
+    float r = max(uLights[i].w, 0.001);
+    float f = clamp(1.0 - length(d) / r, 0.0, 1.0);
+    f *= f;
+    float facing = n == vec3(0.0) ? 1.0 : 0.55 + 0.45 * max(dot(n, normalize(d + vec3(0.0, 0.001, 0.0))), 0.0);
+    f *= facing;
+    if (bands > 0.5) f = floor(f * bands * 2.0 + 0.5) / (bands * 2.0);
+    acc += uLightCol[i] * f;
+  }
+  return acc;
+}
+
 out vec4 outColor;
 
 // Découpe tramée (Bayer 4×4) : bord progressif sans tri ni transparence.
@@ -111,7 +131,7 @@ void main() {
   if (uLightBands > 0.5) ndl = floor(ndl * uLightBands + 0.5) / uLightBands;
   vec3 ambient = mix(uGroundAmbient, uSkyAmbient, n.y * 0.5 + 0.5);
   float ao = vFace > 0.5 && vFace < 1.5 ? mix(0.72, 1.0, smoothstep(0.0, 0.55, vLocalY)) : 1.0;
-  vec3 color = tex.rgb * vTint.rgb * (ambient + uSunColor * ndl) * ao;
+  vec3 color = tex.rgb * vTint.rgb * (ambient + uSunColor * ndl + pointLights(vWorld + n * 0.05, n, uLightBands)) * ao;
 
   float d = length(vWorld - uCamPos) * uFogDensity;
   float fog = 1.0 - exp(-d * d);
@@ -162,6 +182,26 @@ uniform float uFogDensity;
 uniform vec3 uCamPos;
 uniform vec4 uCut;
 uniform float uCutY;
+
+// Lumières ponctuelles (torches, lampes, lave) : 16 au plus, chaleur additive quantifiée comme le soleil.
+uniform vec4 uLights[16];    // xyz, rayon
+uniform vec3 uLightCol[16];
+uniform int uLightCount;
+vec3 pointLights(vec3 p, vec3 n, float bands) {
+  vec3 acc = vec3(0.0);
+  for (int i = 0; i < 16; i++) {
+    if (i >= uLightCount) break;
+    vec3 d = uLights[i].xyz - p;
+    float r = max(uLights[i].w, 0.001);
+    float f = clamp(1.0 - length(d) / r, 0.0, 1.0);
+    f *= f;
+    float facing = n == vec3(0.0) ? 1.0 : 0.55 + 0.45 * max(dot(n, normalize(d + vec3(0.0, 0.001, 0.0))), 0.0);
+    f *= facing;
+    if (bands > 0.5) f = floor(f * bands * 2.0 + 0.5) / (bands * 2.0);
+    acc += uLightCol[i] * f;
+  }
+  return acc;
+}
 out vec4 outColor;
 
 void main() {
@@ -169,7 +209,7 @@ void main() {
   if (uCut.w > 0.0 && vWorld.y > uCutY + 0.01 && length(vWorld.xz - uCut.xy) < uCut.w * 0.9) discard;
   vec4 tex = texture(uAtlas, vUV);
   if (tex.a < 0.5) discard; // alpha test binaire : pas de tri, profondeur exacte
-  vec3 c = tex.rgb * vTint.rgb * uSpriteLight;
+  vec3 c = tex.rgb * vTint.rgb * (uSpriteLight + pointLights(vWorld + vec3(0.0, 0.2, 0.0), vec3(0.0), 4.0));
   // vTint.a > 1 encode un flash additif (sélection éditeur / dégâts)
   c += max(vTint.a - 1.0, 0.0) * vec3(0.9, 0.75, 0.3);
   float d = length(vWorld - uCamPos) * uFogDensity;

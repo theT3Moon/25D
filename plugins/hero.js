@@ -243,6 +243,10 @@ function frontCell(pl) {
 function dig(byMineKey) {
   const { engine, signals } = H.ctx;
   const pl = player();
+  // Un autre plugin peut prendre la main (récolter la lave avec l'armure en gelée…).
+  const pre = { cancel: false, byMineKey: !!byMineKey, entity: pl };
+  signals.emit('hero:before-dig', pre);
+  if (pre.cancel) return true;
   const ter = engine.services.get('terrain');
   if (!pl || !ter || !ter.exists) { if (!byMineKey) banner('Rien à creuser ici.'); return false; }
   const [x, z] = frontCell(pl);
@@ -261,7 +265,7 @@ function dig(byMineKey) {
   const fx = engine.services.get('fx');
   if (fx) fx.burst([x, r.after + 0.2, z], { count: 5, tile: r.material === 'sable' ? 9 : r.material === 'terre' ? 2 : 3, speed: 2.5, life: 0.5, size: 0.12 });
   if (H.equipped === 'pioche') jab();
-  signals.emit('hero:dig', { material: r.material, cell: [x, z], depth: r.after });
+  signals.emit('hero:dig', { material: r.material, cell: [x, z], depth: r.after, delta: depth, y: pl.position[1] + 0.3 });
   return true;
 }
 
@@ -290,7 +294,7 @@ function build() {
   i.add(mat, -1);
   const skills = engine.services.get('skills');
   if (skills) skills.add('artisanat', 1);
-  signals.emit('hero:build', { material: mat, cell: [x, z], height: r.after });
+  signals.emit('hero:build', { material: mat, cell: [x, z], height: r.after, delta: 1, y: pl.position[1] + 0.3 });
   return true;
 }
 

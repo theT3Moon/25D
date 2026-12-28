@@ -361,6 +361,8 @@ export class Engine {
       sunDir: new Float32Array(3), sunColor: new Float32Array(3), skyAmbient: new Float32Array(3),
       groundAmbient: new Float32Array(3), fogColor: new Float32Array(3),
       fogDensity: 0, spriteLight: 1, shadowStrength: 0.4, lightBands: 0,
+      // Lumières ponctuelles du frame (remplies par les plugins via addLight, vidées à chaque frame).
+      lights: new Float32Array(16 * 4), lightColors: new Float32Array(16 * 3), lightCount: 0,
     };
     this.applyEnv(this.envSettings);
 
@@ -418,6 +420,30 @@ export class Engine {
   }
 
   // -------------------------------------------------------------- Environnement
+  /**
+   * Lumière ponctuelle pour ce frame seulement (à redemander à chaque frame, typiquement dans engine:update
+   * ou engine:prerender). color : [r, g, b] linéaire (0–2). Les 16 plus proches de la caméra sont rendues.
+   */
+  addLight(pos, radius, color) {
+    if (!this._lightReq) this._lightReq = [];
+    if (this._lightReq.length < 256) this._lightReq.push([pos[0], pos[1], pos[2], radius, color[0], color[1], color[2]]);
+  }
+
+  _packLights() {
+    const e = this.env, req = this._lightReq || [];
+    this.signals.emit('engine:lights', { add: (p, r, c) => this.addLight(p, r, c) });
+    const c = this.camera.pivot || this.camera.position;
+    if (req.length > 16) req.sort((a, b) => Math.hypot(a[0] - c[0], a[2] - c[2]) - Math.hypot(b[0] - c[0], b[2] - c[2]));
+    const n = Math.min(16, req.length);
+    for (let i = 0; i < n; i++) {
+      const r = req[i];
+      e.lights.set([r[0], r[1], r[2], r[3]], i * 4);
+      e.lightColors.set([r[4], r[5], r[6]], i * 3);
+    }
+    e.lightCount = n;
+    req.length = 0;
+  }
+
   applyEnv(settings) {
     this.envSettings = normalizeProps(ENV_SCHEMA, { ...this.envSettings, ...settings });
     const s = this.envSettings, e = this.env;
@@ -832,6 +858,7 @@ export class Engine {
 
     this.camera.update(dt, this.renderer.aspect, this.input);
     this._buildFrame();
+    this._packLights();
     this.renderer.render({
       viewProj: this.camera.viewProj, camPos: this.camera.position, camRight: this.camera.right,
       env: this.env,

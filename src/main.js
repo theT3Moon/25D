@@ -7,11 +7,11 @@ import { TILES } from './sprites.js';
 
 /** Monde ouvert de la démo (onglet Terrain → Monde ouvert pour en générer un autre). */
 const DEMO_WORLD = Object.freeze({ size: 192, seed: 7 });
-const AUTOSAVE_KEY = 'm25d.scene.autosave.v4'; // v4 : monde ouvert (terrain v2 par couches, atlas 96 cellules) — les sauvegardes antérieures sont ignorées
+const AUTOSAVE_KEY = 'm25d.scene.autosave.v5'; // v5 : cristaux de pouvoir, buissons et champignons récoltables (monde régénéré) — les sauvegardes antérieures sont ignorées
 // Ordre = ordre d'exécution de setup() : terrain avant locomotion (service 'water'), rpg avant studio (briques Harvestable/Health).
 const FILE_PLUGINS = [
   '../plugins/patrol.js', '../plugins/dialogue.js', '../plugins/narrative.js', '../plugins/terrain.js',
-  '../plugins/locomotion.js', '../plugins/world-events.js', '../plugins/rpg.js', '../plugins/hero.js', '../plugins/bestiary.js', '../plugins/meteor.js', '../plugins/mecha.js', '../plugins/avatar.js', '../plugins/village.js', '../plugins/save.js', '../plugins/audio.js', '../plugins/studio.js',
+  '../plugins/locomotion.js', '../plugins/world-events.js', '../plugins/rpg.js', '../plugins/hero.js', '../plugins/bestiary.js', '../plugins/meteor.js', '../plugins/mecha.js', '../plugins/avatar.js', '../plugins/village.js', '../plugins/survival.js', '../plugins/magic.js', '../plugins/boss.js', '../plugins/creator.js', '../plugins/coop.js', '../plugins/daynight.js', '../plugins/building.js', '../plugins/nightlife.js', '../plugins/save.js', '../plugins/audio.js', '../plugins/studio.js',
   '../plugins/guide.js', '../plugins/touch.js', '../plugins/kiosk.js', '../plugins/postfx-crt.js',
 ];
 

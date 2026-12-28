@@ -222,7 +222,8 @@ function updateVillager(r, dt) {
           r.work += dt * r.mood.rate;
           if (r.work >= WORK_TIME) {
             r.work = 0;
-            const item = r.task === 'mineur' ? (t.hasTag('meteorite') ? 'metal' : t.hasTag('ore') ? 'minerai' : 'pierre') : TASKS[r.task].item;
+            const crystal = t.hasTag('crystal') ? t.name : null;     // cristal_<élément> (nom de la flore)
+            const item = r.task === 'mineur' ? (crystal || (t.hasTag('meteorite') ? 'metal' : t.hasTag('ore') ? 'minerai' : 'pierre')) : TASKS[r.task].item;
             p.stock[item] = (p.stock[item] || 0) + 1;
             const fx = svc('fx');
             if (fx) fx.burst([t.position[0], t.position[1] + 0.5, t.position[2]], { count: 3, tile: item === 'bois' ? 5 : item === 'nourriture' ? 10 : 3, speed: 2, life: 0.5, size: 0.1 });
@@ -744,7 +745,7 @@ function renderPanel() {
     el(doc, 'div', { class: 'acts' },
       hasVillage ? null : el(doc, 'button', { type: 'button', on: { click: () => { const r = found(); flash(r.ok ? 'Village fondé : totem et feu posés à côté de toi.' : r.reason); } } }, '🗿 Fonder le village ici'),
       el(doc, 'button', { type: 'button', disabled: !me.villagers.size, on: { click: () => { const r = feast(); flash(r.ok ? 'La fête commence ! Le lien de chacun remonte.' : r.reason); } } }, `🎉 Fête (${Math.max(3, me.villagers.size)} 🍖)`),
-      el(doc, 'button', { type: 'button', on: { click: () => { const r = give(); flash(r); } } }, '🎁 Donner mes ressources'),
+      el(doc, 'button', { type: 'button', on: { click: () => { const r = give(); flash(r); } } }, '🎁 Échanger avec le peuple'),
       el(doc, 'button', { type: 'button', on: { click: () => { closePanel(); svc('avatar')?.openPicker(); } } }, '🔄 Changer d’avatar')),
     V.note ? el(doc, 'div', { class: 'note' }, V.note) : null,
     rows.length ? rows : el(doc, 'p', { class: 'note' }, 'Personne encore. Approche-toi d’une créature calme et maintiens T (ou le bouton « Convertir ») : un chaman convainc, il ne force jamais. Une créature blessée refuse.'),
@@ -762,7 +763,13 @@ function give() {
     const n = inv.count(item);
     if (n > 0) { inv.add(item, -n); me.stock[to] += n; moved.push(`${n} ${item}`); }
   }
-  return moved.length ? `Donné au peuple : ${moved.join(', ')}.` : 'Rien à donner (bois, pierre, minerai, métal ou gelée).';
+  // Les cristaux de pouvoir minés par le peuple reviennent au chaman (lui seul en fait des runes).
+  const taken = [];
+  for (const k of Object.keys(me.stock)) if (k.startsWith('cristal_') && me.stock[k] > 0) { inv.add(k, me.stock[k]); taken.push(`${me.stock[k]} ${k.replace('cristal_', 'cristal de ')}`); me.stock[k] = 0; }
+  const parts = [];
+  if (moved.length) parts.push(`Donné au peuple : ${moved.join(', ')}.`);
+  if (taken.length) parts.push(`Le peuple te remet : ${taken.join(', ')}.`);
+  return parts.length ? parts.join(' ') : 'Rien à donner (bois, pierre, minerai, métal ou gelée).';
 }
 
 function openPanel() {

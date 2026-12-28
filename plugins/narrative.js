@@ -13,6 +13,9 @@
 //   actions : banner <texte> | emit <signal> | give <objet> <quantité> | take <objet> <quantité>
 //   suffixe « once » sur le signal : la règle ne se déclenche qu'une fois (ex: « story:volcan once > ... »)
 
+import { RECIPES as ARCANA_RECIPES } from '../src/arcana.js';
+import { NIGHT_RECIPES } from '../src/nightfall.js';
+
 const LAVA_TILE = 15; // cellule LAVA de l'atlas de tuiles, repeinte au setup (lave animée en veines) et restaurée au teardown
 const TILE_IDS = {
   GRASS_TOP: 0, GRASS_SIDE: 1, DIRT: 2, STONE: 3, COBBLE: 4, PLANKS: 5, BRICK: 6, CRATE: 7,
@@ -21,11 +24,12 @@ const TILE_IDS = {
 
 const CSS = `
 .m25d-nar { position:absolute; inset:0; pointer-events:none; font-family:"IBM Plex Mono","Consolas",monospace; color:#e8e2cc; }
-.m25d-banner { position:absolute; top:14px; left:50%; transform:translateX(-50%); max-width:min(620px,90%);
+.m25d-banner { position:absolute; top:50px; left:50%; transform:translateX(-50%); max-width:min(620px,90%);
   background:#0a0a0e; border:2px solid #c8a84b; box-shadow:4px 4px 0 #000; padding:7px 14px; font-size:13px; text-align:center; }
 .m25d-banner[hidden] { display:none; }
 .m25d-inv { position:absolute; right:10px; bottom:10px; background:rgba(10,10,14,.9); border:1px solid #c8a84b;
-  padding:4px 9px; font-size:12px; display:flex; gap:12px; align-items:center; }
+  padding:4px 9px; font-size:12px; display:flex; flex-wrap:wrap; gap:4px 12px; align-items:center; max-width:min(720px,calc(100% - 20px)); }
+.m25d-inv span { white-space:nowrap; }
 .m25d-inv b { color:#c8a84b; font-weight:400; }
 .m25d-inv .k { color:#8a8678; }
 .m25d-craft { position:absolute; right:10px; bottom:42px; width:300px; background:#0a0a0e; border:2px solid #c8a84b;
@@ -47,6 +51,8 @@ const RECIPES_DEFAULT = [
   'Baguette : bois*1 + minerai*1 + gelee*2 -> item baguette 1',
   'Bateau : bois*8 + gelee*1 -> item bateau 1',
   'Mécha : metal*8 + minerai*4 + bois*4 -> item mecha 1',
+  ...ARCANA_RECIPES,
+  ...NIGHT_RECIPES,
   'Plancher : bois*2 -> block PLANKS 1 0.25 1',
   'Marche : brique*2 -> block BRICK 1 0.5 1',
   'Mur : brique*4 -> block BRICK 1 1 1',
@@ -164,6 +170,14 @@ function addItem(item, qty) {
   renderInventory();
 }
 
+/** Recettes = réglages + recettes ajoutées par d'autres plugins (créateur d'objets…), sans doublon d'identifiant. */
+function mergeRecipes() {
+  const seen = new Set(svc.base.map((r) => r.id));
+  const out = [...svc.base];
+  for (const list of svc.extra.values()) for (const r of list) if (!seen.has(r.id)) { seen.add(r.id); out.push(r); }
+  svc.recipes = out;
+}
+
 function canCraft(r) {
   return Object.entries(r.cost).every(([k, n]) => (svc.inventory.get(k) || 0) >= n);
 }
@@ -174,12 +188,15 @@ function renderInventory() {
   const items = Array.from(svc.inventory.entries());
   const parts = items.length ? items.map(([k, n]) => {
     const s = el(doc, 'span');
-    s.append(el(doc, 'b', null, String(n)), ` ${k}`);
+    s.append(el(doc, 'b', null, String(n)), ` ${itemLabel(k)}`);
     return s;
   }) : [el(doc, 'span', 'k', 'inventaire vide')];
   svc.inv.replaceChildren(...parts, el(doc, 'span', 'k', `[${keyLabel(svc.settings.mineKey)}] miner · [${keyLabel(svc.settings.craftKey)}] fabriquer`));
   if (!svc.craft.hidden) renderCraft();
 }
+
+/** Nom affiché d'un objet : libellé déclaré par un plugin (inventory.label), sinon son identifiant. */
+function itemLabel(k) { const f = svc && svc.labels; if (!f) return k; for (const fn of f) { const t = fn(k); if (t) return t; } return k; }
 
 function keyLabel(code) { return code.replace(/^Key|^Digit/, ''); }
 
@@ -298,8 +315,8 @@ export default {
     const parsed = parseRecipes(settings.recipes);
     parsed.errors.forEach((e) => ctx.log(e));
     svc = {
-      ctx, doc, root, sheet, settings, savedTile, inv, craft: craftPanel, recipes: parsed.recipes,
-      inventory: new Map(), banner: { el: banner, full: '', shown: 0, acc: 0, ttl: 0 },
+      ctx, doc, root, sheet, settings, savedTile, inv, craft: craftPanel, recipes: parsed.recipes, base: parsed.recipes, extra: new Map(),
+      inventory: new Map(), labels: [], banner: { el: banner, full: '', shown: 0, acc: 0, ttl: 0 },
     };
 
     // Service partagé : les autres plugins (RPG, guide) lisent et modifient l'inventaire par cette API.
@@ -308,6 +325,21 @@ export default {
       add: (item, qty) => addItem(String(item).toLowerCase(), Number(qty)),
       all: () => (svc ? Object.fromEntries(svc.inventory) : {}),
       banner: (text, seconds) => showBanner(String(text), seconds),
+      /** Déclare un nommeur d'objets : fn(id) → libellé ou null (accessoires, cristaux…). */
+      addLabeler: (fn) => { if (typeof fn === 'function') { svc.labels.push(fn); renderInventory(); } return () => { if (svc) svc.labels = svc.labels.filter((f) => f !== fn); }; },
+      labelOf: (item) => itemLabel(String(item)),
+      /** Recettes supplémentaires d'une source (remplace les précédentes de cette source). Retourne les erreurs. */
+      setExtraRecipes: (source, text) => {
+        if (!svc) return [];
+        const parsed = parseRecipes(String(text || ''));
+        if (parsed.recipes.length) svc.extra.set(String(source), parsed.recipes); else svc.extra.delete(String(source));
+        mergeRecipes();
+        renderInventory();
+        return parsed.errors;
+      },
+      recipes: () => (svc ? svc.recipes.map((r) => ({ id: r.id, name: r.name, cost: { ...r.cost }, result: { ...r.result } })) : []),
+      /** Fabrique la première recette qui donne cet objet (mêmes règles que l'atelier). Retourne true si c'est fait. */
+      craftItem: (item) => { if (!svc) return false; const r = svc.recipes.find((x) => x.result.item === String(item)); return r ? !!craft(r) : false; },
       /** Panneau d'atelier ouvert : les chiffres 1-9 servent alors aux recettes. */
       get craftOpen() { return !!(svc && !svc.craft.hidden); },
     });
@@ -366,7 +398,8 @@ export default {
     svc.settings = settings;
     const parsed = parseRecipes(settings.recipes);
     parsed.errors.forEach((e) => ctx.log(e));
-    svc.recipes = parsed.recipes;
+    svc.base = parsed.recipes;
+    mergeRecipes();
     renderInventory();
   },
 

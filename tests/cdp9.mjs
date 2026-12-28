@@ -72,7 +72,9 @@ await ev(`window.__imp = null; m25d.engine.signals.on('meteor:impact', (d) => { 
 await ev(`(() => { const p = m25d.engine.registry.plugins.get('meteor'); m25d.engine.registry.setSettings('meteor', { dinoChance: 1, trex: false }); return m25d.engine.services.get('meteor').call({ target: [${T[0]}, 0, ${T[2]}] }); })()`);
 await ev(`m25d.engine.camera.targetDistance = 18`);
 await sleep(3000); await shot('03-meteorite-chute');
-await sleep(2500);
+// Temps moteur lent sous swiftshader : on attend l'impact (et la sortie des dinosaures), pas un délai fixe.
+for (let i = 0; i < 60 && (await ev(`!window.__imp`)); i++) await sleep(400);
+for (let i = 0; i < 20 && (await ev(`m25d.engine.findAllByTag('dino').length`)) === 0; i++) await sleep(400);
 const imp = JSON.parse(await ev(`JSON.stringify(window.__imp)`));
 const h1 = +(await ev(`m25d.engine.services.get('terrain').heightAt(${T[0]}, ${T[2]})`));
 const chunks = +(await ev(`m25d.engine.findAllByTag('meteorite').length`));
@@ -125,7 +127,8 @@ if (lake) {
 await tp(pp[0], pp[1] + 0.3, pp[2]); await sleep(500);
 await ev(`m25d.engine.services.get('mecha').enter()`); await sleep(100);
 const armorNow = +(await ev(`m25d.engine.services.get('mecha').armor`));
-for (let i = 0; i < Math.ceil(armorNow / 3) + 1; i++) { await ev(`(() => { const e = m25d.engine, p = e.findByTag('player'); e.services.get('skills').damagePlayer(3, [p.position[0] + 1, p.position[1], p.position[2]]); })()`); await sleep(420); }
+// Les coups sont espacés en temps de jeu (invulnérabilité de 1 s) : on frappe jusqu'à l'éjection.
+for (let i = 0; i < Math.ceil(armorNow / 3) * 6 + 6 && (await ev(`m25d.engine.services.get('mecha').active`)); i++) { await ev(`(() => { const e = m25d.engine, p = e.findByTag('player'); e.services.get('skills').damagePlayer(3, [p.position[0] + 1, p.position[1], p.position[2]]); })()`); await sleep(420); }
 ok('blindage à zéro : éjection et recharge', (await ev(`!m25d.engine.services.get('mecha').active && m25d.engine.services.get('mecha').armor === 0`)) === true);
 // Sauvegarde / reprise en mécha
 await ev(`m25d.engine.services.get('save').save('3')`);

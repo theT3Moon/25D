@@ -371,3 +371,193 @@ console.log(`${n} tests OK`);
   assert.equal(VI.PLAYER_PEOPLE, 'joueur');
   console.log('✓ peuples : 8 avatars complets, satisfaction, besoins, conversion douce, tâches automatiques');
 }
+{
+  const AR = await import(root + '/src/arcana.js');
+  for (const f of ['survival', 'magic', 'boss']) PS.validateDefinition((await import(root + `/plugins/${f}.js`)).default);
+  // Éléments : cycle de faiblesses complet, immunité à son propre élément.
+  for (const e of AR.ELEMENT_IDS) assert.ok(AR.ELEMENTS[AR.ELEMENTS[e].strong], e);
+  assert.equal(AR.elementMultiplier('glace', 'glace', 'feu'), 2);
+  assert.equal(AR.elementMultiplier('feu', 'glace', 'feu'), 0);
+  assert.equal(AR.elementMultiplier(null, 'glace', 'feu'), 1);
+  assert.equal(AR.crystalElement('cristal_foudre'), 'foudre'); assert.equal(AR.crystalElement('cristal_x'), null);
+  // Accessoires : identifiants, fusion.
+  assert.equal(AR.accessoryItem('anneau', 2, 'feu'), 'anneau2_feu');
+  assert.deepEqual(AR.parseAccessory('bottes3_glace'), { type: 'bottes', tier: 3, element: 'glace' });
+  assert.equal(AR.parseAccessory('bottes4'), null); assert.equal(AR.parseAccessory('anneau1_eau'), null);
+  assert.equal(AR.fuse('anneau1', 'anneau1').result, 'anneau2');
+  assert.equal(AR.fuse('anneau1_feu', 'anneau1').result, 'anneau2_feu');
+  assert.ok(!AR.fuse('anneau1_feu', 'anneau1_glace').ok);
+  assert.ok(!AR.fuse('anneau1', 'bottes1').ok && !AR.fuse('anneau1', 'anneau2').ok && !AR.fuse('anneau3', 'anneau3').ok);
+  assert.deepEqual(AR.fuse('amulette2', 'cristal_terre'), { ok: true, result: 'amulette2_terre', consumed: ['amulette2', 'cristal_terre'] });
+  assert.equal(AR.fuse('cristal_feu', 'bottes1').result, 'bottes1_feu');
+  assert.ok(!AR.fuse('bottes1_feu', 'cristal_glace').ok);
+  const fx = AR.accessoryEffects({ anneau: 'anneau3_feu', amulette: 'amulette2', bottes: 'bottes2_glace' });
+  assert.deepEqual([fx.damage, fx.hearts, fx.speed, fx.immune.sort().join(',')], [3, 2, 0.16, 'ice,lava']);
+  assert.equal(AR.accessoryEffects({ anneau: 'anneau1_feu' }).immune.length, 0, 'immunité dès le rang 2');
+  // Sorts
+  assert.equal(AR.spellCost(AR.SPELLS.feu, 0), 3); assert.equal(AR.spellCost(AR.SPELLS.feu, 5), 1);
+  assert.deepEqual(AR.knownSpells((k) => (k === 'rune_glace' || k === 'rune_terre' ? 1 : 0)), ['glace', 'terre']);
+  // Survie
+  assert.ok(AR.stepHunger(50, 60, 'swim') < AR.stepHunger(50, 60, 'move') && AR.stepHunger(50, 60, 'move') < AR.stepHunger(50, 60, 'idle'));
+  assert.equal(AR.stepHunger(1, 9999), 0); assert.equal(AR.eat(90, 'ragout'), 100); assert.equal(AR.eat(10, 'baies'), 24);
+  assert.ok(AR.canCook(AR.COOKING[0], (k) => ({ baies: 2, champignon: 1 })[k] || 0) && !AR.canCook(AR.COOKING[1], () => 1));
+  // Boss
+  for (const id of AR.BOSS_IDS) { const b = AR.BOSSES[id]; assert.ok(AR.ELEMENTS[b.weak] && AR.ELEMENTS[b.element] && b.weak !== b.element && AR.parseAccessory(b.reward.accessory)); }
+  assert.equal(AR.bossPhase(30, 40), 1); assert.equal(AR.bossPhase(20, 40), 2); assert.ok(AR.specialEvery(2) < AR.specialEvery(1));
+  // Recettes de l'atelier, sprites, cristaux du monde
+  const NA2 = await import(root + '/plugins/narrative.js');
+  const rc = NA2.parseRecipes(NA2.default.settings.recipes.default);
+  assert.equal(rc.errors.length, 0);
+  for (const it of ['rune_feu', 'anneau1', 'amulette1', 'bottes1', 'coffre', 'lit', 'feu']) assert.ok(rc.recipes.some((r) => r.result.item === it), it);
+  const SP6 = await import(root + '/src/sprites.js');
+  const at6 = SP6.generateSpriteAtlas();
+  for (const k of ['cristal', 'orbe', 'coffre', 'lit', 'gemme']) assert.ok(at6.anims[k], k);
+  for (const id of AR.BOSS_IDS) assert.ok(at6.anims[AR.BOSSES[id].anim], id);
+  const BE3 = await import(root + '/plugins/bestiary.js');
+  for (const e of AR.ELEMENT_IDS) assert.ok(BE3.FLORA_KINDS[`cristal_${e}`], e);
+  const WG = await import(root + '/src/worldgen.js');
+  const w = WG.generateWorld ? WG.generateWorld({ w: 96, d: 96, seed: 7 }) : null;
+  if (w) { const cr = w.flora.filter((f) => f.kind.startsWith('cristal_')); assert.ok(cr.length >= 4, `cristaux : ${cr.length}`); assert.ok(cr.every((f) => BE3.FLORA_KINDS[f.kind])); }
+  console.log(`✓ lot 3 : éléments, fusion, effets d’accessoires, sorts, faim, boss, recettes${w ? `, ${w.flora.filter((f) => f.kind.startsWith('cristal_')).length} cristaux dans un monde 96²` : ''}`);
+}
+
+// ---------------------------------------------------------------- Lot 4 : créateur (monstres, PNJ, objets, règles)
+{
+  const CR = await import(root + '/src/creator.js');
+  const m = CR.normalizeMonster({ name: 'Crapaud Géant', hp: 9999, speed: -3, behaviour: 'inconnu', element: 'feu', tint: 'pas une couleur' });
+  assert.equal(m.id, 'crapaud-geant');
+  assert.ok(m.hp <= 200 && m.speed >= 0 && m.behaviour in CR.MONSTER_BEHAVIOURS && /^#[0-9a-f]{6}$/i.test(m.tint));
+  const d = CR.compileMonster(m, [1, 2, 3]);
+  assert.ok(d.tags.includes('enemy') && d.tags.includes('creation') && d.tags.includes('cree-crapaud-geant'));
+  assert.deepEqual(d.components.map((c) => c.type), ['Health', 'Brain']);
+  assert.equal(d.components[1].props.element, 'feu');
+  const n = CR.normalizeNpc({ name: 'Marchande', role: 'marchand', want: 'Baies', wantQty: 3, give: 'coin', giveQty: 2 });
+  assert.equal(n.want, 'baies');
+  const nd = CR.compileNpc(n, [0, 0, 0]);
+  assert.deepEqual(nd.components.map((c) => c.type), ['InteractableDialogue', 'Brain', 'NpcRole']);
+  assert.equal(CR.npcDeal(n, () => 1).ok, false);
+  const deal = CR.npcDeal(n, () => 5);
+  assert.deepEqual([deal.ok, deal.take.baies, deal.give.coin], [true, 3, 2]);
+  const q = CR.normalizeNpc({ name: 'Sage', role: 'quete', want: 'bois', wantQty: 2, give: 'metal', thanks: 'Bravo' });
+  assert.equal(CR.npcDeal(q, () => 9, true).ok, false, 'quête déjà faite');
+  assert.equal(CR.npcDeal(q, () => 9, true).text, 'Bravo');
+  const it = CR.normalizeItem({ name: 'Potion Verte', kind: 'potion', heal: 4, mana: 3, recipe: { baies: 2, 'Gelée': 1, potion_verte: 1 } });
+  assert.equal(it.id, 'potion_verte');
+  assert.deepEqual(it.recipe, { baies: 2, gelee: 1 }, 'pas d’auto-ingrédient');
+  const line = CR.itemRecipeLine(it);
+  const NA4 = await import(root + '/plugins/narrative.js');
+  const pr = NA4.parseRecipes(line);
+  assert.equal(pr.errors.length, 0, pr.errors.join(';'));
+  assert.deepEqual([pr.recipes[0].result.item, pr.recipes[0].cost.baies], ['potion_verte', 2]);
+  assert.equal(CR.itemRecipeLine({ name: 'Rien' }), null);
+  const r = CR.normalizeRule({ trigger: { kind: 'zone', x: 3, z: -4, radius: 999 }, action: { kind: 'apparaitre', monster: 'Crapaud Géant', count: 50 } });
+  assert.deepEqual([r.trigger.radius, r.action.count, r.action.monster, r.once], [50, 8, 'crapaud-geant', true]);
+  assert.match(CR.ruleText(r), /^Quand le joueur entre dans la zone \(3, -4\)/);
+  assert.match(CR.ruleText({ trigger: { kind: 'minuterie', every: 30 }, action: { kind: 'meteorite' } }), /^Toutes les 30 s, faire tomber une météorite\.$/);
+  const s = CR.normalizeRule({ action: { kind: 'signal', name: 'mon<script>:evt' } });
+  assert.equal(s.action.name, 'monscript:evt');
+  const p = CR.normalizeProject({ monsters: [{ name: 'A' }, { name: 'a' }, { name: 'B' }], npcs: 'x', items: [{ name: 'Pain' }], rules: [{}, null] });
+  assert.deepEqual([p.monsters.length, p.npcs.length, p.items.length], [2, 0, 1]);
+  assert.ok(p.rules.length >= 1);
+  console.log('✓ lot 4 : créateur — monstres, PNJ (marchand/quête), objets et recettes, règles « quand… alors… », projet');
+}
+
+// ---------------------------------------------------------------- Lot 4 : jeu à deux (netcode pur, zéro confiance)
+{
+  const NC = await import(root + '/src/netcode.js');
+  const sdp = 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\na=candidate:1 1 udp 2122260223 abc.local 5000 typ host\r\n';
+  const code = await NC.encodeCode('offer', sdp, 'Léo');
+  assert.match(code, /^M25D[01]-I\./);
+  const back = await NC.decodeCode(code.slice(0, 20) + '\n ' + code.slice(20), 'offer');
+  assert.deepEqual([back.sdp, back.name], [sdp, 'Léo'], 'espaces et retours à la ligne ignorés');
+  await assert.rejects(NC.decodeCode(code, 'answer'), /invitation/);
+  await assert.rejects(NC.decodeCode('bonjour', 'offer'), /illisible/);
+  assert.equal(NC.sdpCandidates(sdp), 1);
+  // Rôles : un invité ne dicte pas le monde, un hôte n'envoie pas de coups.
+  assert.equal(NC.validateMessage({ t: 'state', e: [] }, 'guest'), null);
+  assert.equal(NC.validateMessage({ t: 'hit', id: 1, dmg: 2 }, 'host'), null);
+  assert.equal(NC.validateMessage({ t: 'kill', id: 3 }, 'guest'), null);
+  assert.deepEqual(NC.validateMessage({ t: 'hit', id: 7, dmg: 999, el: 'poison' }, 'guest'), { t: 'hit', id: 7, dmg: 12, element: null });
+  assert.equal(NC.validateMessage({ t: 'gift', item: '../x', qty: 1 }, 'guest'), null);
+  assert.equal(NC.validateMessage({ t: 'gift', item: 'bois', qty: 5000 }, 'host').qty, 10);
+  assert.equal(NC.validateMessage({ t: 'cell', x: 1, z: 1, y: 0, d: 0 }, 'guest'), null, 'case sans effet refusée');
+  assert.equal(NC.validateMessage({ t: 'cell', x: 1, z: 1, y: 0, d: -9 }, 'guest').d, -2);
+  assert.equal(NC.validateMessage({ t: 'pose', s: { p: [NaN, 0, 0] } }, 'host'), null);
+  const ps = NC.validateMessage({ t: 'pose', s: { p: [1, 2, 3], anim: '<img>', hp: 4, max: 6, tint: 'red' } }, 'guest');
+  assert.deepEqual([ps.s.anim, ps.s.tint], ['hero_idle', '#ffffff']);
+  const st = NC.validateMessage({ t: 'state', e: [[5, 1, 2, 3, 'slime_bounce', 0, 1, 1, '#ff0000', 0.5], ['x'], [6, 1, 2, 3, 'a b', 0, 1, 1, '#fff', 1]] }, 'host');
+  assert.equal(st.e.length, 1);
+  assert.equal(NC.validateMessage({ t: 'emote', e: 'insulte' }, 'guest'), null);
+  assert.equal(NC.validateMessage({ t: 'hello', name: 'A\u202eB', av: 'yeti' }, 'guest').name, 'AB', 'caractères de contrôle retirés');
+  // Débit, réassemblage, interpolation
+  const rl = new NC.RateLimiter({ gift: [1, 2] });
+  assert.deepEqual([rl.allow('gift', 0), rl.allow('gift', 0), rl.allow('gift', 0), rl.allow('gift', 1.01)], [true, true, false, true]);
+  const data = new Uint8Array(40000).map((_, i) => i % 251);
+  const rx = new NC.Reassembler();
+  const parts = NC.chunk(data);
+  rx.begin(9, parts.length, data.length);
+  let out = null;
+  for (const p of parts) out = rx.push(9, p);
+  assert.deepEqual(out, data);
+  rx.begin(10, 1, 4);
+  assert.throws(() => rx.push(10, new Uint8Array(8)), /plus gros/);
+  assert.throws(() => rx.begin(11, 1, NC.MAX_SCENE_BYTES + 1), /invalide/);
+  const z = await NC.deflate(new TextEncoder().encode('x'.repeat(5000)));
+  assert.ok(z.byteLength < 200);
+  await assert.rejects(NC.inflate(z, 1000), /volumineuses/, 'bombe de décompression bornée');
+  const it = new NC.Interp(0.1);
+  it.push(0, [0, 0, 0]); it.push(1, [10, 0, 0]);
+  assert.ok(Math.abs(it.sample(0.6)[0] - 5) < 1e-9);
+  console.log('✓ lot 4 : jeu à deux — codes d’invitation, validation par rôle, bornes, débit, réassemblage, anti-bombe, interpolation');
+}
+
+// ---------------------------------------------------------------- Lot 5 : jour / nuit, lumières, nuit, construction
+{
+  const NF = await import(root + '/src/nightfall.js');
+  const cfg = { day: 100, dusk: 10, night: 50, dawn: 10 };
+  assert.equal(NF.cycleLength(cfg), 170);
+  assert.deepEqual([NF.cycleAt(0, cfg).phase, NF.cycleAt(105, cfg).phase, NF.cycleAt(130, cfg).phase, NF.cycleAt(165, cfg).phase, NF.cycleAt(175, cfg).phase], ['day', 'dusk', 'night', 'dawn', 'day']);
+  assert.equal(NF.cycleAt(40, cfg).untilNight, 70);
+  assert.equal(NF.cycleAt(175, cfg).day, 2);
+  assert.equal(NF.cycleAt(130, cfg).darkness, 1);
+  assert.ok(NF.cycleAt(105, cfg).darkness > 0 && NF.cycleAt(105, cfg).darkness < 1);
+  assert.equal(NF.phaseStart('night', cfg), 110);
+  assert.equal(NF.clock(125.2), '2:06');
+  const base = { sunColor: [1, 0.9, 0.7], skyAmbient: [0.35, 0.4, 0.55], groundAmbient: [0.2, 0.18, 0.16], fogColor: [0.1, 0.12, 0.17], spriteLight: 1, sunElevation: 52 };
+  const dayEnv = NF.blendEnv(base, { phase: 'day', darkness: 0 });
+  const nightEnv = NF.blendEnv(base, { phase: 'night', darkness: 1 });
+  assert.deepEqual(dayEnv.sunColor, base.sunColor);
+  assert.deepEqual(nightEnv.skyAmbient, NF.NIGHT_PALETTE.skyAmbient);
+  assert.ok(nightEnv.spriteLight < dayEnv.spriteLight);
+  const lights = [{ p: [0, 1, 0], radius: 5 }, { p: [10, 1, 0], radius: 8 }];
+  assert.equal(NF.litBy([3, 0, 0], lights), lights[0]);
+  assert.equal(NF.litBy([0, 0, 4.5], lights), null, 'bord de la lumière : pas encore éclairé');
+  assert.ok(NF.lightGain(1) > NF.lightGain(0) && NF.lightGain(0) > 0);
+  const seen = new Set(); for (let i = 0; i < 100; i++) seen.add(NF.pickSpecies(i / 100));
+  assert.deepEqual([...seen].sort(), [...NF.NIGHT_IDS].sort());
+  for (const id of NF.NIGHT_IDS) {
+    const d = NF.nightCreatureDesc(id, [1, 2, 3]);
+    assert.ok(d.tags.includes('night') && d.tags.includes('enemy'));
+    assert.deepEqual(d.components.map((c) => c.type), ['Health', 'Brain']);
+  }
+  assert.equal(NF.NIGHT_SPECIES.hibou_lune.damage, 0, 'le hibou ne fait pas mal');
+  assert.deepEqual(NF.stackSlot(2, []), { y: 2.5, level: 0 });
+  assert.deepEqual(NF.stackSlot(2, [3, 4]), { y: 4.5, level: 2 });
+  assert.equal(NF.stackSlot(0, [8]), null);
+  assert.ok(NF.overlapsBody(0.5, 0.5, 0.5, [0.9, 0, 0.5], 0.3, 1.2));
+  assert.ok(!NF.overlapsBody(0.5, 0.5, 0.5, [1.9, 0, 0.5], 0.3, 1.2));
+  assert.deepEqual(NF.snapCell(-0.2, 3.7), [-0.5, 3.5]);
+  const NA5 = await import(root + '/plugins/narrative.js');
+  const rc5 = NA5.parseRecipes(NA5.default.settings.recipes.default);
+  assert.equal(rc5.errors.length, 0, rc5.errors.join(';'));
+  for (const it of ['bloc_bois', 'brique', 'torche', 'lampe', 'armure_gelee']) assert.ok(rc5.recipes.some((r) => r.result.item === it), it);
+  assert.ok(rc5.recipes.find((r) => r.result.item === 'lampe').cost.lave >= 1, 'lampe = bois + lave');
+  const SP7 = await import(root + '/src/sprites.js');
+  const at7 = SP7.generateSpriteAtlas();
+  assert.equal(at7.cellCount, 128);
+  for (const k of ['squelette', 'ombrelet', 'hibou_lune', 'torche', 'lampe', 'armure_gelee', 'mecha_idle', 'mecha_walk']) assert.ok(at7.anims[k] && at7.anims[k].frames.every((f) => at7.readCell(f).some((v, i) => i % 4 === 3 && v)), k);
+  // Mécha : yeux en V séparés (deux traits qui ne se touchent pas sur la visière).
+  const m = at7.readCell(75), cyan = (x, y) => { const i = (y * 16 + x) * 4; return m[i] === 0x5a && m[i + 1] === 0xf0 && m[i + 2] === 0xff; };
+  assert.ok(cyan(5, 4) && cyan(6, 5) && cyan(10, 4) && cyan(9, 5) && !cyan(7, 5) && !cyan(8, 5));
+  console.log('✓ lot 5 : cycle jour / nuit, éclairage, lumières, créatures de la nuit, piles de blocs, recettes, sprites (mécha aux yeux en V)');
+}

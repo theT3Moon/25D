@@ -29,10 +29,15 @@ export const FLORA_KINDS = Object.freeze({
   arbre: { anim: 'tree', size: 2.6, tags: ['tree'], harvest: { item: 'bois', qty: 2, hits: 3, skill: 'bucheronnage', tool: 'hache', depletedAnim: 'stump', respawn: 60 } },
   sapin: { anim: 'sapin_neige', size: 2.4, tags: ['tree'], harvest: { item: 'bois', qty: 2, hits: 3, skill: 'bucheronnage', tool: 'hache', depletedAnim: 'stump', respawn: 60 } },
   palmier: { anim: 'palmier', size: 2.4, tags: ['tree'], harvest: { item: 'bois', qty: 1, hits: 2, skill: 'bucheronnage', tool: 'hache', depletedAnim: 'stump', respawn: 60 } },
-  buisson: { anim: 'bush', size: 1.1, tags: ['decor'] },
+  buisson: { anim: 'bush', size: 1.1, tags: ['decor', 'bush'], harvest: { item: 'baies', qty: 2, hits: 1, skill: 'artisanat', tool: '', depletedAnim: 'bush', respawn: 45 } },
   roseaux: { anim: 'roseaux', size: 1.1, tags: ['decor'] },
   cactus: { anim: 'cactus', size: 1.5, tags: ['cactus'] },
-  champignon: { anim: 'champignon', size: 0.9, tags: ['decor'] },
+  champignon: { anim: 'champignon', size: 0.9, tags: ['decor'], harvest: { item: 'champignon', qty: 1, hits: 1, skill: 'artisanat', tool: '', depletedAnim: '', respawn: 60 } },
+  // Cristaux de pouvoir (sprite blanc teinté par élément) : à miner, pioche conseillée.
+  cristal_feu: { anim: 'cristal', size: 1.1, tint: '#ff8a4a', tags: ['crystal', 'rock'], harvest: { item: 'cristal_feu', qty: 1, hits: 5, skill: 'minage', tool: 'pioche', depletedAnim: '', respawn: 240 } },
+  cristal_glace: { anim: 'cristal', size: 1.1, tint: '#9fe8ff', tags: ['crystal', 'rock'], harvest: { item: 'cristal_glace', qty: 1, hits: 5, skill: 'minage', tool: 'pioche', depletedAnim: '', respawn: 240 } },
+  cristal_foudre: { anim: 'cristal', size: 1.1, tint: '#fff070', tags: ['crystal', 'rock'], harvest: { item: 'cristal_foudre', qty: 1, hits: 5, skill: 'minage', tool: 'pioche', depletedAnim: '', respawn: 240 } },
+  cristal_terre: { anim: 'cristal', size: 1.1, tint: '#c89a5a', tags: ['crystal', 'rock'], harvest: { item: 'cristal_terre', qty: 1, hits: 5, skill: 'minage', tool: 'pioche', depletedAnim: '', respawn: 240 } },
   rocher: { anim: 'rock', size: 1.2, tags: ['rock'], harvest: { item: 'pierre', qty: 2, hits: 3, skill: 'minage', tool: 'pioche', depletedAnim: '', respawn: 90 } },
   filon: { anim: 'ore_rock', size: 1.2, tags: ['ore'], harvest: { item: 'minerai', qty: 1, hits: 4, skill: 'minage', tool: 'pioche', depletedAnim: 'rock', respawn: 120 } },
 });
@@ -61,7 +66,7 @@ export function floraDesc(kind, pos, flip = false) {
   if (!f) return null;
   return {
     kind: 'actor', name: kind, position: pos, tags: [...f.tags, GENERATED_TAG],
-    sprite: { anim: f.anim, size: [f.size, f.size], flipX: flip },
+    sprite: { anim: f.anim, size: [f.size, f.size], flipX: flip, ...(f.tint ? { tint: f.tint } : {}) },
     components: f.harvest ? [{ type: 'Harvestable', props: { ...f.harvest } }] : [],
   };
 }

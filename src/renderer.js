@@ -489,6 +489,17 @@ export class Renderer {
    * @param {InstanceBuffer} f.overlayLines
    * @param {number} f.time
    */
+  /** Lumières ponctuelles (tableaux uniformes) pour un programme qui les déclare. */
+  _lights(p, env) {
+    if (!p.u.uLightCount) return;
+    const n = env.lightCount | 0;
+    this.gl.uniform1i(p.u.uLightCount, n);
+    if (n > 0) {
+      this.gl.uniform4fv(p.u.uLights, env.lights);
+      this.gl.uniform3fv(p.u.uLightCol, env.lightColors);
+    }
+  }
+
   render(f) {
     if (this.lost) return;
     const gl = this.gl;
@@ -528,6 +539,7 @@ export class Renderer {
       gl.uniform1f(p.u.uFogDensity, env.fogDensity);
       gl.uniform3fv(p.u.uCamPos, f.camPos);
       gl.uniform1f(p.u.uLightBands, env.lightBands);
+      this._lights(p, env);
       const cut = f.cut;
       gl.uniform4f(p.u.uCut, cut ? cut.x : 0, cut ? cut.z : 0, 0, cut ? cut.radius : 0);
       gl.uniform1f(p.u.uCutY, cut ? cut.y : 0);
@@ -585,6 +597,7 @@ export class Renderer {
       gl.uniform3fv(p.u.uFogColor, env.fogColor);
       gl.uniform1f(p.u.uFogDensity, env.fogDensity);
       gl.uniform1f(p.u.uSpriteLight, env.spriteLight);
+      this._lights(p, env);
       const cutS = f.cut;
       gl.uniform4f(p.u.uCut, cutS ? cutS.x : 0, cutS ? cutS.z : 0, 0, cutS ? cutS.radius : 0);
       gl.uniform1f(p.u.uCutY, cutS ? cutS.y : 0);

@@ -26,10 +26,14 @@ function instancesOf(pl) {
 }
 
 /** Applique l'espèce au joueur (props des briques de déplacement, sprite, cœurs). speedMul : bonus temporaire. */
-function apply(speedMul = 1) {
+function apply(speedMul = A.burrow > 0 ? 1.4 : 1) {
   const pl = player();
   if (!pl) return;
   const P = def();
+  // Bonus de vitesse d'autres plugins (bottes…) : additionnés, appliqués en plus de l'espèce.
+  let extra = 1;
+  for (const v of A.speedBonus.values()) extra += v;
+  speedMul *= extra;
   const inst = instancesOf(pl);
   const base = (i) => {
     if (!i) return null;
@@ -316,7 +320,7 @@ export default {
     root.className = 'm25d-avatar';
     root.hidden = true;
     ctx.overlay.append(root);
-    A = { ctx, settings, doc, sheet, root, id: settings.defaultPeople, chosen: false, open: false, base: new WeakMap(), cd: 0, atkCd: 0, burrow: 0, pound: false, air: 0, regen: 0, shots: [], ask: 0, listeners: [] };
+    A = { ctx, settings, doc, sheet, root, id: settings.defaultPeople, chosen: false, open: false, base: new WeakMap(), cd: 0, atkCd: 0, burrow: 0, pound: false, air: 0, regen: 0, shots: [], ask: 0, listeners: [], speedBonus: new Map() };
     // Lien direct vers un peuple (ex. index.html?jeu=1&avatar=yeti) : pas de fenêtre de choix au lancement.
     try { const q = new URLSearchParams(globalThis.location ? globalThis.location.search : '').get('avatar'); if (q && PEOPLES[q]) A.urlPick = q; } catch { /* pas d'URL */ }
     const listen = (t, ev, fn, o) => { t.addEventListener(ev, fn, o); A.listeners.push([t, ev, fn, o]); };
@@ -340,6 +344,8 @@ export default {
       choose: (id) => choose(id),
       openPicker: () => openPicker(),
       useAbility: () => useAbility(),
+      /** Bonus de vitesse additif par source (0,08 = +8 %). Réappliqué aussitôt au joueur. */
+      setSpeedBonus: (v, source = 'default') => { A.speedBonus.set(String(source), Math.max(0, Math.min(1, Number(v) || 0))); if (A.ctx.engine.mode === 'play') apply(); },
       peoples: PEOPLES,
     });
     ctx.on('rpg:before-damage', onBeforeDamage);

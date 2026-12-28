@@ -119,7 +119,11 @@ ok('bouton tactile « Peuple » ouvre le panneau', !!pb && (await ev(`!document.
 await ev(`m25d.engine.services.get('village').closePanel()`);
 
 // ---------- Sauvegarde
-await ev(`m25d.engine.services.get('save').save('2')`); await sleep(300);
+// Le héros peut être mort (créatures du monde) : apaiser les créatures, attendre qu'il soit revenu, puis sauvegarder.
+await ev(`(() => { for (const e of m25d.engine.findAllByTag('enemy')) e.runtime.calmUntil = m25d.engine.time + 600; return 1; })()`);
+for (let i = 0; i < 40 && (await ev(`m25d.engine.services.get('skills').dead`)); i++) await sleep(500);
+const saveRes = await ev(`String(m25d.engine.services.get('save').save('2'))`); await sleep(300);
+ok('sauvegarde acceptée (héros vivant)', !/impossible/.test(saveRes), saveRes);
 const before = await J(`({ n: m25d.engine.services.get('village').villagers().length, stock: m25d.engine.services.get('village').peoples().find(p => p.id === 'joueur').stock, av: m25d.engine.services.get('avatar').id, tasks: m25d.engine.services.get('village').villagers().map(v => v.task).sort() })`);
 await tap('F5'); await sleep(500); await tap('F5'); await sleep(400); await tap('Escape'); await sleep(300);
 await ev(`m25d.engine.services.get('save').load('2')`); await sleep(2500);
@@ -128,7 +132,8 @@ ok('sauvegarde : avatar, habitants, tâches, stock, voisins', after.av === befor
 
 // ---------- Besoins négligés → départ
 await ev(`(() => { m25d.engine.registry.setSettings('village', { leaveAfter: 5 }); const vs = m25d.engine.services.get('village').villagers(); const e = vs[0].entity; for (const i of e.runtime.instances) if (i.type === 'Villager') { const r = i.impl.rec; r.needs = { faim: 0, repos: 0, lien: 0 }; r.unhappy = 6; } return 1; })()`);
-await sleep(8000);
+// Temps moteur lent sous swiftshader : on attend l'état, pas un délai fixe.
+for (let i = 0; i < 40 && !(await ev(`window.__sig.includes('village:left')`)); i++) await sleep(500);
 const lv = await J(`({ paused: m25d.engine.paused, set: m25d.engine.registry.plugins.get('village').settings?.leaveAfter, recs: m25d.engine.services.get('village').villagers().map(v => v.satisfaction + '/' + v.state), n: m25d.engine.services.get('village').villagers().length, left: window.__sig.filter(s => s === 'village:left').length })`);
 ok('habitant négligé : il quitte le peuple', lv.n === before.n - 1 && lv.left >= 1, JSON.stringify(lv));
 
