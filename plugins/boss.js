@@ -5,6 +5,9 @@
 // plus rapide, attaque spéciale plus fréquente. Immunisé contre son élément, double dégâts de l'élément qui le bat.
 // Attaques spéciales annoncées au sol (cercle rouge) pour qu'un enfant ait le temps de s'écarter.
 // Récompense : 3 cristaux, un accessoire enchanté ★★ et un cœur de plus (jusqu'à 3). Gardé dans la sauvegarde.
+// Boss de la nuit (D.night, lot 6) : le Grand Squelette n'a pas d'antre. Il sort de terre près du héros quand la nuit
+// tombe (une fois par nuit tant qu'il n'est pas vaincu), le suit partout, et retourne dormir à l'aube. Seule la foudre
+// le blesse (D.onlyWeak). Il donne l'armure mécha (D.reward.item).
 
 import { BOSSES, BOSS_IDS, ELEMENTS, bossPhase, specialEvery, elementMultiplier, crystalItem, accessoryLabel } from '../src/arcana.js';
 
@@ -31,7 +34,7 @@ function bossNode() {
       const rec = { entity, props, awake: false, special: 4, tele: null, jump: null, hitCd: 0, phase: 1 };
       return {
         rec,
-        start() { if (B) B.alive.set(props.boss, rec); },
+        start() { if (B) B.alive.set(props.boss, rec); if (entity.runtime.bossWake) { rec.awake = true; rec.special = 4; } },
         destroy() { if (B && B.alive.get(props.boss) === rec) B.alive.delete(props.boss); },
         onPropsChanged(p) { props = p; rec.props = p; },
         saveState() { return { awake: rec.awake }; },
@@ -55,6 +58,7 @@ function think(rec, D, dt) {
     if (phase === 2) { banner(`${D.label} enrage !`, 2.5); signals.emit('boss:phase', { boss: rec.props.boss, phase }); }
   }
   const d = flat(pl.position, e.position);
+  if (D.night) { rec.props.home[0] = e.position[0]; rec.props.home[1] = e.position[1]; rec.props.home[2] = e.position[2]; }
   const home = rec.props.home;
   if (!rec.awake) {
     e.body.velocity[0] *= 0.8; e.body.velocity[2] *= 0.8;
@@ -125,6 +129,24 @@ function begin(rec, D, pl, phase) {
     const l = Math.hypot(dx, dz) || 1;
     rec.tele = { kind: 'breath', t: 1.0, dir: [dx / l, dz / l], len: 6, half: 0.6 };
     if (phase === 2) summon(e, 'loup', 2, 4);
+  } else if (D.special === 'bones') {
+    // Pluie d'os (annoncée au sol) ; enragé, il appelle deux squelettes farceurs.
+    const n = phase === 2 ? 4 : 3;
+    const zones = [];
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * Math.PI * 2, r = k === 0 ? 0 : 1.5 + Math.random() * 2.5;
+      zones.push({ x: pl.position[0] + Math.cos(a) * r, z: pl.position[2] + Math.sin(a) * r, y: pl.position[1], r: 1.3 });
+    }
+    rec.tele = { kind: 'bones', t: 1.5, zones };
+    if (phase === 2) {
+      const nl = svc('nightlife');
+      const mine = B.ctx.engine.findAllByTag(`minion-${e.id}`).length;
+      if (nl && nl.spawnAt) for (let k = 0; k < Math.min(2, 4 - mine); k++) {
+        const a = Math.random() * Math.PI * 2;
+        const c = nl.spawnAt('squelette', [e.position[0] + Math.cos(a) * 2.5, e.position[1] + 0.3, e.position[2] + Math.sin(a) * 2.5]);
+        if (c) { c.tags.add(`minion-${e.id}`); B.ctx.engine.notifyChanged(c); }
+      }
+    }
   } else if (D.special === 'split') {
     const dx = pl.position[0] - e.position[0], dz = pl.position[2] - e.position[2];
     rec.tele = { kind: 'leap', t: 0.7, to: [pl.position[0], pl.position[1], pl.position[2]], zones: [{ x: pl.position[0], z: pl.position[2], y: pl.position[1], r: 2.6 }], dir: [dx, dz] };
@@ -144,6 +166,12 @@ function resolve(rec, D, t) {
       if (Math.hypot(pl.position[0] - z.x, pl.position[2] - z.z) < z.r) skills.damagePlayer(2, [z.x, z.y, z.z], 'lava');
     }
     B.ctx.signals.emit('boss:impact', { boss: rec.props.boss, kind: 'rocks' });
+  } else if (t.kind === 'bones') {
+    for (const z of t.zones) {
+      if (fx) fx.burst([z.x, z.y + 0.3, z.z], { count: 12, tile: 10, tint: '#f2ead8', speed: 3.5, life: 0.7, size: 0.16 });
+      if (Math.hypot(pl.position[0] - z.x, pl.position[2] - z.z) < z.r) skills.damagePlayer(1, [z.x, z.y, z.z], 'hit');
+    }
+    B.ctx.signals.emit('boss:impact', { boss: rec.props.boss, kind: 'bones' });
   } else if (t.kind === 'breath') {
     const dx = pl.position[0] - e.position[0], dz = pl.position[2] - e.position[2];
     const along = dx * t.dir[0] + dz * t.dir[1];
@@ -283,7 +311,7 @@ function settle() {
   const taken = [];
   let made = 0;
   for (const id of BOSS_IDS) {
-    if (B.defeated.has(id)) continue;
+    if (B.defeated.has(id) || BOSSES[id].night) continue;
     const existing = engine.findAllByTag(`boss-${id}`);
     if (existing.length) { taken.push(existing[0].position); continue; }
     const at = lairFor(id, taken);
@@ -300,14 +328,80 @@ function reward(id, entity) {
   const D = BOSSES[id];
   const i = svc('inventory'), skills = svc('skills');
   B.defeated.add(id);
-  if (i) { i.add(crystalItem(D.reward.crystal), 3); i.add(D.reward.accessory, 1); }
+  if (i) { i.add(crystalItem(D.reward.crystal), 3); i.add(D.reward.accessory, 1); if (D.reward.item) i.add(D.reward.item, 1); }
   if (skills && skills.setBonusHearts) skills.setBonusHearts(Math.min(3, B.defeated.size), 'gardiens');
   if (skills && skills.heal) skills.heal(99);
   const fx = svc('fx');
   if (fx) fx.burst([entity.position[0], entity.position[1] + 1, entity.position[2]], { count: 40, tile: 10, tint: '#f0d070', speed: 5, life: 1.2, size: 0.18 });
   for (const m of B.ctx.engine.findAllByTag(`minion-${entity.id}`)) m.runtime.calmUntil = B.ctx.engine.time + 60;
-  banner(`${D.label} est vaincu ! +1 cœur, 3 cristaux de ${ELEMENTS[D.reward.crystal].label.toLowerCase()}, ${accessoryLabel(D.reward.accessory)}.`, 5);
+  if (D.reward.item === 'mecha') {
+    const touch = svc('touch') && svc('touch').visible;
+    banner(`${D.label} est vaincu ! Tu gagnes l’armure mécha (${touch ? 'bouton Mécha' : 'N'} pour monter dedans), +1 cœur et 3 cristaux de foudre.`, 6);
+  } else banner(`${D.label} est vaincu ! +1 cœur, 3 cristaux de ${ELEMENTS[D.reward.crystal].label.toLowerCase()}, ${accessoryLabel(D.reward.accessory)}.`, 5);
   B.ctx.signals.emit('boss:defeated', { boss: id, defeated: [...B.defeated] });
+}
+
+/* --------------------------------------------------------------- Boss de la nuit */
+const NIGHT_IDS = BOSS_IDS.filter((id) => BOSSES[id].night);
+
+/** Un endroit sec et plat à 14–20 m du héros. */
+function nightSpot(pl) {
+  const ter = svc('terrain'), water = svc('water');
+  for (let k = 0; k < 48; k++) {
+    const a = k * 2.399963, r = 14 + (k % 4) * 2;
+    const x = pl.position[0] + Math.cos(a) * r, z = pl.position[2] + Math.sin(a) * r;
+    if (water && water.levelAt(x, z) !== null) continue;
+    let y = pl.position[1];
+    if (ter && ter.exists) { const h = ter.heightAt(x, z); if (h === null || Math.abs(h - pl.position[1]) > 2.5) continue; y = h; }
+    return [x, y, z];
+  }
+  return null;
+}
+
+function summonNight(force = false) {
+  const { engine, signals } = B.ctx;
+  const pl = player();
+  if (!pl || engine.mode !== 'play' || !B.settings.enabled) return null;
+  for (const id of NIGHT_IDS) {
+    if (B.defeated.has(id)) continue;
+    const existing = engine.findAllByTag(`boss-${id}`);
+    if (existing.length) return force ? existing[0] : null;
+    const at = nightSpot(pl);
+    if (!at) return null;
+    const e = spawnBoss(id, at);
+    const rec = B.alive.get(id);
+    if (rec) { rec.awake = true; rec.special = 4; }
+    else e.runtime.bossWake = true;
+    const fx = svc('fx');
+    if (fx) fx.burst([at[0], at[1] + 0.4, at[2]], { count: 30, tile: 2, tint: '#8a6a4a', speed: 4, life: 0.9, size: 0.2 });
+    banner(`${BOSSES[id].label} sort de terre ! ${BOSSES[id].text}`, 5);
+    signals.emit('boss:awake', { boss: id, entity: e, night: true });
+    return e;
+  }
+  return null;
+}
+
+/** Toutes les secondes : la nuit noire fait sortir le boss de la nuit (une fois par nuit). */
+function nightWatch() {
+  const dn = svc('daynight');
+  if (!dn) return;
+  // Partie chargée en plein jour avec le boss de la nuit dans la scène : il retourne dormir.
+  if (dn.phase === 'day' && NIGHT_IDS.some((id) => B.ctx.engine.findAllByTag(`boss-${id}`).length)) { dismissNight(); return; }
+  if (B.nightSpawned) return;
+  if (dn.phase === 'night' && dn.darkness > 0.6) { B.nightSpawned = true; summonNight(false); }
+}
+
+/** À l'aube, le boss de la nuit retourne dormir sous terre (il reviendra la nuit suivante). */
+function dismissNight() {
+  const { engine, signals } = B.ctx;
+  for (const id of NIGHT_IDS) for (const e of engine.findAllByTag(`boss-${id}`)) {
+    const fx = svc('fx');
+    if (fx) fx.burst([e.position[0], e.position[1] + 1, e.position[2]], { count: 24, tile: 2, tint: '#8a6a4a', speed: 3, life: 0.8, size: 0.18 });
+    for (const m of engine.findAllByTag(`minion-${e.id}`)) engine.removeEntity(m);
+    engine.removeEntity(e);
+    if (engine.mode === 'play') banner(`Le jour se lève : ${BOSSES[id].label} retourne dormir. Il reviendra la nuit prochaine.`, 4);
+    signals.emit('boss:sleep', { boss: id, dawn: true });
+  }
 }
 
 /* --------------------------------------------------------------- Plugin */
@@ -331,13 +425,15 @@ export default {
     const bar = doc.createElement('div'); bar.className = 'm25d-boss'; bar.hidden = true; bar.setAttribute('role', 'status');
     bar.append(row, track);
     ctx.overlay.append(bar);
-    B = { ctx, settings, doc, sheet, bar, name, weak, fill, alive: new Map(), defeated: new Set(), settleT: 0, barT: 0 };
+    B = { ctx, settings, doc, sheet, bar, name, weak, fill, alive: new Map(), defeated: new Set(), settleT: 0, barT: 0, nightT: 1, nightSpawned: false, hintUntil: 0 };
 
     ctx.engine.services.set('boss', {
       get defeated() { return B ? [...B.defeated] : []; },
       alive: () => (B ? [...B.alive.entries()].map(([id, r]) => ({ id, entity: r.entity, awake: r.awake, phase: r.phase, home: [...r.props.home] })) : []),
       settle: () => settle(),
       spawn: (id, at) => (BOSSES[id] ? spawnBoss(id, at) : null),
+      /** Fait sortir de terre le boss de la nuit près du héros (ignore l'heure) ; retourne l'entité ou null. */
+      summonNight: () => summonNight(true),
       list: BOSSES,
     });
 
@@ -347,9 +443,17 @@ export default {
       const rec = [...B.alive.values()].find((r) => r.entity === ev.entity);
       if (!rec) return;
       const D = BOSSES[rec.props.boss];
-      const m = elementMultiplier(ev.element, D.weak, D.element);
+      const m = D.onlyWeak ? (ev.element === D.weak ? 2 : 0) : elementMultiplier(ev.element, D.weak, D.element);
       ev.knockback = false;
-      if (m === 0) { ev.damage = 0; banner(`${D.label} est insensible à cet élément (${ELEMENTS[D.element].icon}).`, 1.5); return; }
+      if (m === 0) {
+        ev.damage = 0;
+        const now = ctx.engine.time;
+        if (!(B.hintUntil > now)) {
+          B.hintUntil = now + 2;
+          banner(D.onlyWeak ? `Rien ne blesse le ${D.label}… sauf la foudre ${ELEMENTS[D.weak].icon} ! (pouvoir de l’éclair : 3 torches à l’atelier)` : `${D.label} est insensible à cet élément (${ELEMENTS[D.element].icon}).`, 2.5);
+        }
+        return;
+      }
       ev.damage *= m;
       if (!rec.awake) { rec.awake = true; rec.special = 2; ctx.signals.emit('boss:awake', { boss: rec.props.boss, entity: rec.entity }); }
     });
@@ -359,16 +463,19 @@ export default {
       if (id) reward(id, entity);
     });
     ctx.on('render:lines', draw);
+    ctx.on('daynight:phase', ({ phase }) => { if (phase === 'night') B.nightSpawned = false; if (phase === 'dawn' || phase === 'day') dismissNight(); });
     ctx.on('engine:update', ({ dt, mode }) => {
       if (mode !== 'play') return;
       if (B.settleT > 0 && (B.settleT -= dt) <= 0) settle();
       if ((B.barT -= dt) <= 0) { B.barT = 0.1; renderBar(); }
+      if ((B.nightT -= dt) <= 0) { B.nightT = 1; nightWatch(); }
     });
     ctx.on('engine:mode', ({ mode }) => {
       B.defeated.clear();
       const skills = svc('skills');
       if (skills && skills.setBonusHearts) skills.setBonusHearts(0, 'gardiens');
       B.settleT = mode === 'play' ? 2 : 0;
+      B.nightSpawned = false;
       B.bar.hidden = true;
     });
     ctx.on('game:save', ({ state }) => { state.boss = { defeated: [...B.defeated] }; });

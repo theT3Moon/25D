@@ -59,6 +59,7 @@ const CSS = `
 .m25d-touch .a-pow{grid-column:3;grid-row:2}.m25d-touch .a-conv{grid-column:2;grid-row:2}
 .m25d-touch .a-conv{border-color:#f0b030}
 .m25d-touch .a-spell{grid-column:1;grid-row:2;border-color:#7ad0f0}
+.m25d-touch .a-thunder{position:absolute;right:calc(100% + 8px);bottom:140px;border-color:#ffe85a;color:#ffe85a}
 body.touch-ui .help{display:none}
 body.touch-ui .m25d-nar,body.touch-ui .m25d-rpg{z-index:3}
 body.touch-ui .m25d-inv{right:auto;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px))}
@@ -254,9 +255,10 @@ export default {
     const btnBag = small(doc, 'Sac', 'Sac : manger, poser, accessoires, sorts');
     const btnNext = small(doc, 'Sort ⇄', 'Sort suivant');
     const btnBlock = small(doc, '🧱 Bloc', 'Poser un bloc (ou démolir, selon le choix du Sac)');
+    const btnThunder = button(doc, 'a-thunder', '⚡', 'Éclair');
     const pad = el(doc, 'div', { class: 'pad' },
       el(doc, 'div', { class: 'row' }, btnSave, btnBag, btnPeople, btnMecha, btnCraft, btnSkills, btnNext, btnBlock, btnRotL, btnRotR, btnFocus),
-      btnSpell, btnConv, btnPow, btnDig, btnAtk, btnHarv, btnBuild, btnAct, btnJump);
+      btnSpell, btnThunder, btnConv, btnPow, btnDig, btnAtk, btnHarv, btnBuild, btnAct, btnJump);
     const root = el(doc, 'div', { class: 'm25d-touch', hidden: true, role: 'group', 'aria-label': 'Commandes tactiles' }, ghost, zone, pad);
     ctx.overlay.append(root);
 
@@ -291,6 +293,12 @@ export default {
     });
     holdButton(btnCraft, () => keyOf('narrative', 'craftKey', 'KeyC'));
     holdButton(btnBlock, () => keyOf('building', 'placeKey', 'KeyL'));
+    // Éclair : visible dès qu'on possède le pouvoir (3 torches à l'atelier).
+    holdButton(btnThunder, () => keyOf('thunder', 'key', 'KeyZ'));
+    const paintThunder = () => { const t = ctx.engine.services.get('thunder'); btnThunder.hidden = !(t && t.owned); };
+    paintThunder();
+    ctx.on('inventory:changed', paintThunder);
+    ctx.on('engine:mode', paintThunder);
     btnBlock.hidden = !ctx.registry.plugins.has('building');
     holdButton(btnSkills, () => keyOf('rpg', 'skillsKey', 'KeyK'));
     tapButton(btnSave, () => { const sv = ctx.engine.services.get('save'); if (sv) sv.toggle(); });

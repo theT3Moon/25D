@@ -17,6 +17,9 @@ export const SPECIES = Object.freeze({
   crapaud: { label: 'Crapaud géant', anim: 'crapaud', size: 1.1, move: 'hopper', speed: 2.6, aggro: 5, hp: 3, damage: 1, cause: 'hit', drop: 'gelee', dropQty: 2, xp: 12, home: 6, amphibious: true },
   chauve_souris: { label: 'Chauve-souris', anim: 'chauve_souris', size: 0.8, move: 'flyer', speed: 3.4, aggro: 7, hp: 1, damage: 1, cause: 'hit', drop: 'aile', dropQty: 1, xp: 10, home: 5 },
   crabe: { label: 'Crabe', anim: 'crabe', size: 0.9, move: 'walker', speed: 2, aggro: 4, hp: 2, damage: 1, cause: 'hit', drop: 'carapace', dropQty: 1, xp: 8, home: 5, amphibious: true },
+  // Tigre de la jungle : caché dans un buisson (ambush), il bondit quand on passe près et poursuit un moment,
+  // puis abandonne (chaseTime) et retourne se cacher près de son nid.
+  tigre: { label: 'Tigre', anim: 'tigre', hideAnim: 'tigre_cache', size: 1.35, move: 'walker', speed: 4.4, aggro: 6.5, hp: 5, damage: 1, cause: 'hit', drop: 'fourrure', dropQty: 2, xp: 30, home: 7, ambush: true, chaseTime: 9, pounce: 7 },
   golem: { label: 'Golem de pierre', anim: 'golem', size: 1.7, move: 'walker', speed: 1.4, aggro: 6, hp: 12, damage: 2, cause: 'hit', drop: 'minerai', dropQty: 3, xp: 60, home: 6 },
   // Dinosaures : ils sortent des météorites (plugin meteor), pas de la génération du monde.
   raptor: { label: 'Raptor', anim: 'raptor', size: 1.2, move: 'walker', speed: 5, aggro: 12, hp: 4, damage: 1, cause: 'hit', drop: 'os', dropQty: 1, xp: 25, home: 14 },
@@ -38,6 +41,11 @@ export const FLORA_KINDS = Object.freeze({
   cristal_glace: { anim: 'cristal', size: 1.1, tint: '#9fe8ff', tags: ['crystal', 'rock'], harvest: { item: 'cristal_glace', qty: 1, hits: 5, skill: 'minage', tool: 'pioche', depletedAnim: '', respawn: 240 } },
   cristal_foudre: { anim: 'cristal', size: 1.1, tint: '#fff070', tags: ['crystal', 'rock'], harvest: { item: 'cristal_foudre', qty: 1, hits: 5, skill: 'minage', tool: 'pioche', depletedAnim: '', respawn: 240 } },
   cristal_terre: { anim: 'cristal', size: 1.1, tint: '#c89a5a', tags: ['crystal', 'rock'], harvest: { item: 'cristal_terre', qty: 1, hits: 5, skill: 'minage', tool: 'pioche', depletedAnim: '', respawn: 240 } },
+  // Jungle : branches où l'on s'accroche (plugin jungle) ; bois à la hache comme les autres arbres.
+  arbre_jungle: { anim: 'arbre_jungle', size: 3.4, tags: ['tree', 'jungle-tree'], harvest: { item: 'bois', qty: 3, hits: 4, skill: 'bucheronnage', tool: 'hache', depletedAnim: 'stump', respawn: 90 } },
+  // Région cybernétique : ferraille (robots du peuple mécha), bornes lumineuses.
+  ferraille: { anim: 'ferraille', size: 0.95, tags: ['scrap'], harvest: { item: 'ferraille', qty: 2, hits: 2, skill: 'minage', tool: '', depletedAnim: '', respawn: 75 } },
+  borne: { anim: 'borne', size: 1.6, tags: ['decor', 'beacon', 'glow'] },
   rocher: { anim: 'rock', size: 1.2, tags: ['rock'], harvest: { item: 'pierre', qty: 2, hits: 3, skill: 'minage', tool: 'pioche', depletedAnim: '', respawn: 90 } },
   filon: { anim: 'ore_rock', size: 1.2, tags: ['ore'], harvest: { item: 'minerai', qty: 1, hits: 4, skill: 'minage', tool: 'pioche', depletedAnim: 'rock', respawn: 120 } },
 });
@@ -223,6 +231,10 @@ export default {
         let hop = rnd();
         let t = rnd() * 10;
         let asleep = false;
+        // Embuscade : caché tant que le joueur n'approche pas ; chasse bornée dans le temps.
+        let hidden = !!sp.ambush;
+        let chase = 0;
+        let rest = 0;
         const water = () => engine.services.get('water');
         const wetAt = (x, z) => { const w = water(); return w ? w.levelAt(x, z) : null; };
         const aggro = () => (props.aggro >= 0 ? props.aggro : sp.aggro);
@@ -241,10 +253,10 @@ export default {
 
         return {
           start() {
-            entity.sprite.anim = sp.anim;
+            entity.sprite.anim = hidden && sp.hideAnim ? sp.hideAnim : sp.anim;
             if (entity.body) entity.body.gravityScale = sp.move === 'flyer' || sp.move === 'swimmer' ? 0 : 1;
           },
-          onPropsChanged(p) { props = p; sp = SPECIES[props.species] || SPECIES.slime; entity.sprite.anim = sp.anim; },
+          onPropsChanged(p) { props = p; sp = SPECIES[props.species] || SPECIES.slime; hidden = !!sp.ambush; entity.sprite.anim = hidden && sp.hideAnim ? sp.hideAnim : sp.anim; },
           saveState() { return { home: Array.from(home) }; },
           loadState(st) { if (Array.isArray(st.home) && st.home.length === 3) home.set(st.home); },
           update(dt) {
@@ -295,7 +307,36 @@ export default {
             const playerWet = pl ? wetAt(pl.position[0], pl.position[2]) !== null : false;
             const selfWet = wetAt(p[0], p[2]) !== null;
             const reach = sp.move === 'swimmer' ? playerWet : (sp.amphibious || !playerWet || selfWet);
-            const hunting = !calm && playerOk && reach && dist < aggro();
+            let hunting = !calm && playerOk && reach && dist < aggro();
+            if (sp.ambush) {
+              rest = Math.max(0, rest - dt);
+              if (hidden) {
+                b.velocity[0] *= 0.5; b.velocity[2] *= 0.5;
+                const poked = rt.hurtAt > tnow - 0.5;                       // frappé dans sa cachette : il sort
+                if (!(hunting || (poked && playerOk)) || (rest > 0 && !poked)) return;   // tapi dans le buisson
+                hidden = false; chase = sp.chaseTime || 8;
+                entity.sprite.anim = sp.anim; entity.sprite.time = 0;
+                // Bond hors du buisson vers le joueur.
+                const jx = pl.position[0] - p[0], jz = pl.position[2] - p[2], jl = Math.hypot(jx, jz) || 1;
+                b.velocity[0] = (jx / jl) * (sp.pounce || 6); b.velocity[2] = (jz / jl) * (sp.pounce || 6); b.velocity[1] = 6;
+                ctx.signals.emit('bestiary:ambush', { entity, species: props.species });
+              } else {
+                // La poursuite s'use (et s'arrête net si on s'éloigne beaucoup) : il rentre se cacher.
+                chase -= dt;
+                hunting = chase > 0 && !calm && playerOk && reach && dist < aggro() * 2.2;
+                if (!hunting) {
+                  const hx = home[0] - p[0], hz = home[2] - p[2];
+                  if (Math.hypot(hx, hz) < 1) {
+                    hidden = true; rest = 4; chase = 0;
+                    entity.sprite.anim = sp.hideAnim || sp.anim; entity.sprite.time = 0;
+                    b.velocity[0] = 0; b.velocity[2] = 0;
+                    ctx.signals.emit('bestiary:hide', { entity, species: props.species });
+                    return;
+                  }
+                  target[0] = home[0]; target[1] = home[2]; hasTarget = true; timer = 1;
+                }
+              }
+            }
             if (hunting) { target[0] = pl.position[0]; target[1] = pl.position[2]; hasTarget = true; timer = 1; }
             else if ((timer -= dt) <= 0) { timer = 2 + rnd() * 3; pickWander(); }
 

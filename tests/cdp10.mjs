@@ -35,7 +35,7 @@ await send('Page.navigate', { url }); await sleep(3000); await ev(`localStorage.
 const plugins = await J(`[...m25d.engine.registry.plugins.values()].map(r => r.def.id + (r.errors.length ? '!' + r.errors.join(';') : ''))`);
 ok('plugins chargés', ['avatar', 'village'].every((p) => plugins.includes(p)) && !plugins.some((p) => p.includes('!')), plugins.join(','));
 await ev(`m25d.engine.registry.setSettings('touch', { mode: 'toujours' })`);
-await ev(`(() => { window.__sig = []; for (const s of ['village:converted','village:convert-failed','village:produced','village:hut','village:left','village:feast','village:founded','village:neighbours','avatar:ability']) m25d.engine.signals.on(s, (d) => window.__sig.push(s)); return 1; })()`);
+await ev(`(() => { window.__sig = []; for (const s of ['village:converted','village:convert-failed','village:produced','village:hut','village:left','village:feast','village:founded','village:neighbours','avatar:ability']) m25d.engine.signals.on(s, (d) => { window.__sig.push(s); if (s === 'village:produced' && d && d.item) window.__sig.push(s + ':' + d.item); }); return 1; })()`);
 
 // ---------- Choix de l'avatar
 await tap('F5'); await sleep(900);
@@ -84,9 +84,10 @@ const f = await J(`m25d.engine.services.get('village').found()`);
 const tot = await J(`m25d.engine.findAllByTag('people-joueur').map(e => e.name)`);
 ok('village fondé : totem et feu', f.ok && tot.some((n) => n.startsWith('totem_')) && tot.some((n) => n.startsWith('feu_')), JSON.stringify(tot));
 await ev(`(() => { const v = m25d.engine.services.get('village'); const vs = v.villagers(); v.setTask(vs[0].entity, 'bucheron'); v.setTask(vs[1].entity, 'batisseur'); v.setTask(vs[2].entity, 'cueilleur'); return 1; })()`);
-for (let i = 0; i < 60; i++) { const st = await J(`m25d.engine.services.get('village').peoples().find(p => p.id === 'joueur').stock`); if (st.bois >= 1 && st.nourriture >= 1) break; await sleep(1000); }
-const prod = await J(`({ p: window.__sig.filter(s => s === 'village:produced').length, stock: m25d.engine.services.get('village').peoples().find(p => p.id === 'joueur').stock, states: m25d.engine.services.get('village').villagers().map(v => v.task + ':' + v.state) })`);
-ok('tâches : bûcheron et cueilleur remplissent le stock', prod.stock.bois >= 1 && prod.stock.nourriture >= 1, JSON.stringify(prod));
+// Les habitants affamés mangent la nourriture dès qu'elle arrive : on vérifie la production (signaux), pas le stock instantané.
+for (let i = 0; i < 60; i++) { if (await ev(`window.__sig.includes('village:produced:bois') && window.__sig.includes('village:produced:nourriture')`)) break; await sleep(1000); }
+const prod = await J(`({ bois: window.__sig.filter(s => s === 'village:produced:bois').length, food: window.__sig.filter(s => s === 'village:produced:nourriture').length, p: window.__sig.filter(s => s === 'village:produced').length, stock: m25d.engine.services.get('village').peoples().find(p => p.id === 'joueur').stock, states: m25d.engine.services.get('village').villagers().map(v => v.task + ':' + v.state) })`);
+ok('tâches : bûcheron et cueilleur remplissent le stock', prod.bois >= 1 && prod.food >= 1, JSON.stringify(prod));
 await shot('03-village');
 // Hutte : stock suffisant → le bâtisseur construit
 const hut0 = await ev(`m25d.engine.findAllByTag('hut').filter(h => h.hasTag('people-joueur')).length`);
@@ -133,7 +134,11 @@ ok('sauvegarde : avatar, habitants, tâches, stock, voisins', after.av === befor
 // ---------- Besoins négligés → départ
 await ev(`(() => { m25d.engine.registry.setSettings('village', { leaveAfter: 5 }); const vs = m25d.engine.services.get('village').villagers(); const e = vs[0].entity; for (const i of e.runtime.instances) if (i.type === 'Villager') { const r = i.impl.rec; r.needs = { faim: 0, repos: 0, lien: 0 }; r.unhappy = 6; } return 1; })()`);
 // Temps moteur lent sous swiftshader : on attend l'état, pas un délai fixe.
-for (let i = 0; i < 40 && !(await ev(`window.__sig.includes('village:left')`)); i++) await sleep(500);
+// Les besoins sont maintenus à zéro (sinon il mange la nourriture du stock et se repose dans une hutte).
+for (let i = 0; i < 40 && !(await ev(`window.__sig.includes('village:left')`)); i++) {
+  await ev(`(() => { const vs = m25d.engine.services.get('village').villagers(); const e = vs[0] && vs[0].entity; if (!e) return 0; for (const i of e.runtime.instances) if (i && i.type === 'Villager') { i.impl.rec.needs = { faim: 0, repos: 0, lien: 0 }; } return 1; })()`);
+  await sleep(500);
+}
 const lv = await J(`({ paused: m25d.engine.paused, set: m25d.engine.registry.plugins.get('village').settings?.leaveAfter, recs: m25d.engine.services.get('village').villagers().map(v => v.satisfaction + '/' + v.state), n: m25d.engine.services.get('village').villagers().length, left: window.__sig.filter(s => s === 'village:left').length })`);
 ok('habitant négligé : il quitte le peuple', lv.n === before.n - 1 && lv.left >= 1, JSON.stringify(lv));
 

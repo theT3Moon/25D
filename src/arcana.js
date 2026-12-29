@@ -186,6 +186,13 @@ export const BOSSES = Object.freeze({
     element: 'terre', weak: 'foudre', biomes: ['marais', 'plaine', 'forêt'], special: 'split',
     reward: { crystal: 'foudre', accessory: 'amulette2_terre' }, text: 'Bondit et se divise. Faible contre la foudre.',
   },
+  // Boss de la nuit (lot 6) : sort de terre quand la nuit tombe, retourne dormir à l'aube. Seule la foudre le blesse
+  // (onlyWeak) : le pouvoir de l'éclair (3 torches) ou le sort Foudre. Le vaincre donne l'armure mécha.
+  grand_squelette: {
+    label: 'Grand Squelette', anim: 'grand_squelette', tint: '#ffffff', size: 3.6, hp: 24, speed: 1.9, contact: 1, cause: 'hit',
+    element: null, weak: 'foudre', onlyWeak: true, night: true, biomes: [], special: 'bones',
+    reward: { crystal: 'foudre', accessory: 'anneau2_foudre', item: 'mecha' }, text: 'Seule la foudre ⚡ peut le battre (pouvoir de l’éclair : 3 torches à l’atelier).',
+  },
 });
 export const BOSS_IDS = Object.freeze(Object.keys(BOSSES));
 /** Phase d'un boss selon sa vie restante (1 calme, 2 enragé). */

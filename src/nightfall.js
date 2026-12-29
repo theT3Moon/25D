@@ -57,6 +57,7 @@ export function blendEnv(base, state) {
 /* --------------------------------------------------------------- Lumières */
 /** Sources de lumière : rayon (m) et couleur linéaire. */
 export const LIGHTS = Object.freeze({
+  robot: { radius: 5, color: [0.45, 0.95, 1.25] },     // yeux et bornes du peuple mécha, mécha piloté
   torche: { radius: 6, color: [1.25, 0.72, 0.30] },
   lampe: { radius: 8, color: [1.3, 1.0, 0.55] },
   feu: { radius: 7, color: [1.3, 0.62, 0.22] },

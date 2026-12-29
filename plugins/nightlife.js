@@ -42,6 +42,12 @@ function scanLights() {
   const kept = [];
   for (const e of lava) { if (kept.length >= 5) break; if (!kept.some((k) => flat(k.position, e.position) < 3.5)) kept.push(e); }
   for (const e of kept) push('lave', e.position, 0.6);
+  // Lueurs génériques (tag « glow ») : robots et bornes du peuple mécha ; runtime.glowOff les éteint.
+  let glow = 0;
+  for (const e of engine.findAllByTag('glow')) {
+    if (glow >= 6 || e.runtime.glowOff || e.visible === false || flat(e.position, c) > 30) continue;
+    push('robot', e.position, (e.sprite && e.sprite.size ? e.sprite.size[1] : 1) * 0.8); glow++;
+  }
   let mush = 0;
   for (const e of engine.findAllByTag('decor')) {
     if (mush >= 4 || e.name !== 'champignon' || e.visible === false || flat(e.position, c) > 25) continue;
@@ -52,7 +58,13 @@ function scanLights() {
 function currentLights() {
   const pl = player();
   const list = N.static.slice();
-  if (pl && torchLit()) list.push({ kind: 'torche', p: [pl.position[0], pl.position[1] + 1.2, pl.position[2]], radius: LIGHTS.torche.radius, player: true });
+  const mecha = svc('mecha');
+  if (pl && mecha && mecha.active && darkness() > 0.25) {
+    // Yeux du mécha : la lumière est posée entre la caméra et le mécha (éclairage de face, sans bande verticale sur le sprite).
+    const f = N.ctx.camera.forwardXZ;
+    list.push({ kind: 'robot', p: [pl.position[0] - f[0] * 2.2, pl.position[1] + 1.6, pl.position[2] - f[2] * 2.2], radius: LIGHTS.robot.radius, player: true });
+  }
+  else if (pl && torchLit()) list.push({ kind: 'torche', p: [pl.position[0], pl.position[1] + 1.2, pl.position[2]], radius: LIGHTS.torche.radius, player: true });
   return list;
 }
 function onLights({ add }) {

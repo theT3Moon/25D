@@ -19,6 +19,7 @@ export const SOUNDS = Object.freeze({
   mecha_on: 'Mécha : démarrage', mecha_off: 'Mécha : arrêt', mecha_step: 'Mécha : pas', mecha_punch: 'Mécha : coup de poing', mecha_hit: 'Mécha : choc sur le blindage', mecha_broken: 'Mécha : à plat',
   eat: 'Manger', cook: 'Cuisiner', sleep: 'Dormir', place: 'Poser une pièce', spell_fire: 'Sort de feu', spell_ice: 'Sort de glace', spell_bolt: 'Sort de foudre', spell_earth: 'Sort de terre', fizzle: 'Pas assez de mana', fuse: 'Fusion d’accessoires', boss_wake: 'Réveil d’un gardien', boss_hit: 'Attaque de gardien', boss_win: 'Gardien vaincu', resist: 'Coup sans effet',
   ability: 'Pouvoir d’avatar', freeze_breath: 'Souffle glacé', howl: 'Hurlement', pound: 'Rebond', chant: 'Rituel du chaman', convert: 'Conversion réussie', convert_fail: 'Rituel échoué', feast: 'Fête du village', hut: 'Hutte construite', leave: 'Un habitant s’en va', task: 'Tâche donnée',
+  thunder: 'Éclair (tonnerre)', swing: 'Saut de branche', growl: 'Tigre qui bondit', robot_built: 'Robot construit', robot_gather: 'Ferraille rapportée', freedom: 'Peuple mécha indépendant',
 });
 
 /** Thèmes musicaux : gamme (demi-tons), tonique MIDI, tempo, timbres, densités. */
@@ -31,6 +32,8 @@ export const THEMES = Object.freeze({
   montagne: { bpm: 104, root: 59, scale: [0, 2, 4, 5, 7, 9, 11], lead: 'square', bass: 'triangle', density: 0.55, hat: 0.4, prog: [0, 4, 5, 3] },
   plage: { bpm: 120, root: 65, scale: [0, 2, 4, 7, 9], lead: 'square', bass: 'triangle', density: 0.65, hat: 0.55, prog: [0, 4, 3, 4] },
   savane: { bpm: 108, root: 58, scale: [0, 3, 5, 7, 10], lead: 'triangle', bass: 'square', density: 0.55, hat: 0.65, prog: [0, 2, 3, 0] },
+  jungle: { bpm: 116, root: 57, scale: [0, 3, 5, 7, 10], lead: 'triangle', bass: 'square', density: 0.7, hat: 0.7, prog: [0, 3, 5, 3] },
+  'cybernétique': { bpm: 124, root: 62, scale: [0, 2, 3, 7, 9], lead: 'square', bass: 'sawtooth', density: 0.6, hat: 0.75, prog: [0, 5, 3, 4] },
   grotte: { bpm: 70, root: 52, scale: [0, 1, 3, 7, 8], lead: 'sine', bass: 'triangle', density: 0.25, hat: 0.1, prog: [0, 1, 0, 4] },
 });
 
@@ -268,6 +271,12 @@ const RECIPES = {
   leave: (o, t) => arp(o, t, [67, 63, 60, 55], 0.16, { type: 'sine', dur: 0.2, vol: 0.12 }),
   task: (o, t) => tone(o, t, { type: 'square', f0: 660, f1: 880, dur: 0.08, vol: 0.08 }),
   mecha_broken: (o, t) => { noise(o, t, { dur: 0.6, vol: 0.4, filter: 'lowpass', f0: 2000, f1: 200 }); return arp(o, t + 0.2, [55, 51, 48, 43], 0.12, { type: 'square', dur: 0.12, vol: 0.13 }); },
+  thunder: (o, t) => { noise(o, t, { dur: 0.12, vol: 0.6, filter: 'highpass', f0: 2500, f1: 1200 }); tone(o, t, { type: 'sawtooth', f0: 110, f1: 40, dur: 1.1, vol: 0.25, delay: 0.05 }); return noise(o, t, { dur: 1.3, vol: 0.45, filter: 'lowpass', f0: 900, f1: 60, attack: 0.05, delay: 0.08 }); },
+  swing: (o, t) => noise(o, t, { dur: 0.35, vol: 0.22, filter: 'bandpass', f0: 500, f1: 1800, q: 1.4, attack: 0.08 }),
+  growl: (o, t) => { tone(o, t, { type: 'sawtooth', f0: 140, f1: 95, dur: 0.5, vol: 0.18, attack: 0.05 }); return noise(o, t, { dur: 0.5, vol: 0.16, filter: 'bandpass', f0: 500, f1: 300, q: 2, attack: 0.05 }); },
+  robot_built: (o, t) => { tone(o, t, { type: 'square', f0: 220, f1: 440, dur: 0.2, vol: 0.12 }); return arp(o, t + 0.2, [67, 72, 79], 0.08, { type: 'square', dur: 0.08, vol: 0.12 }); },
+  robot_gather: (o, t) => { tone(o, t, { type: 'square', f0: 660, dur: 0.05, vol: 0.08 }); return tone(o, t, { type: 'square', f0: 880, dur: 0.05, vol: 0.08, delay: 0.07 }); },
+  freedom: (o, t) => arp(o, t, [60, 64, 67, 72, 67, 72, 76, 79], 0.1, { type: 'square', dur: 0.14, vol: 0.14 }),
   cave: (o, t) => { tone(o, t, { type: 'sine', f0: 196, dur: 0.6, vol: 0.12, attack: 0.08 }); return tone(o, t, { type: 'sine', f0: 293.7, dur: 0.6, vol: 0.08, attack: 0.08, delay: 0.15 }); },
 };
 
@@ -534,6 +543,8 @@ const SIGNAL_MAP = [
   ['boss:defeated', 'boss_win'], ['rpg:resisted', 'resist'],
   ['coop:connected', 'fuse'], ['coop:emote', 'coin'], ['coop:gift', 'craft'], ['coop:rescued', 'heal'], ['coop:hit', 'hit'],
   ['creator:rule', 'coin'], ['creator:deal', 'craft'],
+  ['thunder:strike', 'thunder'], ['jungle:swing', 'swing'], ['jungle:grab', 'chop'], ['bestiary:ambush', 'growl'],
+  ['mechapeople:robot-built', 'robot_built'], ['mechapeople:gathered', 'robot_gather'], ['mechapeople:hangar', 'hut'], ['mechapeople:independent', 'freedom'], ['mechapeople:gift', 'coin'],
   ['building:placed', 'place'], ['building:removed', 'dig'], ['nightlife:scared', 'fizzle'], ['nightlife:lava', 'cook'], ['nightlife:armor', 'slime'],
 ];
 

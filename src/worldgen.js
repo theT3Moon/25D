@@ -11,17 +11,21 @@
 //
 // Étapes : continent (fBm + chute vers les bords) → crêtes de montagne → pente bornée (Populous) → climat
 // (température, humidité) → biomes → rivières (descente de plus forte pente, surface monotone, cascades) →
-// marais → banquise → grottes (vers creusant les montagnes) → sables mouvants → zone préservée → flore, faune.
+// marais → banquise → grottes (vers creusant les montagnes) → sables mouvants → région cybernétique → zone préservée
+// → flore, faune. La jungle naît du climat (chaud et humide) ; la région cybernétique est un plateau métallique unique,
+// posé loin du départ (peuple mécha, plugin mechapeople).
 
 export const H_MIN = -12;
 export const H_MAX = 40;
 export const WATER_NONE = -128;
 export const CHUNK = 16;
 
-export const BIOME = Object.freeze({ PLAINE: 0, FORET: 1, DESERT: 2, TOUNDRA: 3, MARAIS: 4, MONTAGNE: 5, PLAGE: 6, SAVANE: 7 });
-export const BIOME_NAMES = ['plaine', 'forêt', 'désert', 'toundra', 'marais', 'montagne', 'plage', 'savane'];
+export const BIOME = Object.freeze({ PLAINE: 0, FORET: 1, DESERT: 2, TOUNDRA: 3, MARAIS: 4, MONTAGNE: 5, PLAGE: 6, SAVANE: 7, JUNGLE: 8, CYBER: 9 });
+export const BIOME_NAMES = ['plaine', 'forêt', 'désert', 'toundra', 'marais', 'montagne', 'plage', 'savane', 'jungle', 'cybernétique'];
 /** Élément des cristaux de pouvoir selon le biome (feu au chaud, glace au froid, foudre en terrain ouvert, terre en forêt). */
-export const CRYSTAL_OF_BIOME = Object.freeze(['foudre', 'terre', 'feu', 'glace', 'foudre', 'glace', 'terre', 'feu']);
+export const CRYSTAL_OF_BIOME = Object.freeze(['foudre', 'terre', 'feu', 'glace', 'foudre', 'glace', 'terre', 'feu', 'terre', 'foudre']);
+/** Région cybernétique : rayon (cellules) selon la taille du monde, distance au départ en fraction du petit côté. */
+export const CYBER_REGION = Object.freeze({ minRadius: 9, radiusFrac: 0.07, minDist: 0.22, maxDist: 0.42 });
 export const SURF = Object.freeze({ AUTO: 0, HERBE: 1, SABLE: 2, PIERRE: 3, NEIGE: 4, GLACE: 5, SABLE_MOUVANT: 6, TERRE: 7, BOUE: 8 });
 export const SURF_NAMES = ['auto', 'herbe', 'sable', 'pierre', 'neige', 'glace', 'sable mouvant', 'terre', 'boue'];
 
@@ -154,6 +158,9 @@ const FLORA = {
   [BIOME.MONTAGNE]: [['rocher', 0.016], ['filon', 0.008]],
   [BIOME.PLAGE]: [['palmier', 0.012]],
   [BIOME.SAVANE]: [['arbre', 0.006], ['buisson', 0.006]],
+  // Jungle : arbres serrés (3 à 6 m) pour passer de branche en branche, buissons et champignons au sol.
+  [BIOME.JUNGLE]: [['arbre_jungle', 0.085], ['buisson', 0.02], ['champignon', 0.006]],
+  [BIOME.CYBER]: [['ferraille', 0.05], ['borne', 0.01]],
 };
 
 /** Faune par biome : espèce, densité par cellule. La grotte et l'eau ont leurs propres habitants. */
@@ -166,6 +173,8 @@ export const FAUNA = {
   [BIOME.MONTAGNE]: [['golem', 0.0008]],
   [BIOME.PLAGE]: [['crabe', 0.0040]],
   [BIOME.SAVANE]: [['scorpion', 0.0006], ['loup', 0.0006]],
+  [BIOME.JUNGLE]: [['tigre', 0.0022]],
+  [BIOME.CYBER]: [],
 };
 
 /**
@@ -266,11 +275,28 @@ export function generateWorld(o) {
     else if (t < 0.3) b = BIOME.TOUNDRA;
     else if (top < sea + 0.75) b = BIOME.PLAGE;                     // rivage et fonds marins (sable)
     else if (t > 0.6 && m < 0.46) b = BIOME.DESERT;
+    else if (t > 0.56 && m > 0.56 && top < 2.6) b = BIOME.JUNGLE;   // chaud et humide
     else if (m > 0.6 && top < 1.6) b = BIOME.MARAIS;
     else if (m > 0.5) b = BIOME.FORET;
     else if (t > 0.56) b = BIOME.SAVANE;
     else b = BIOME.PLAINE;
     B[i] = b;
+  }
+  // Climat trop sec ou trop froid pour une jungle : les 3 % de terres basses les plus chaudes et humides en deviennent une.
+  {
+    let jungle = 0;
+    const score = [];
+    for (let i = 0; i < n; i++) {
+      if (B[i] === BIOME.JUNGLE) jungle++;
+      else if ((B[i] === BIOME.FORET || B[i] === BIOME.SAVANE || B[i] === BIOME.PLAINE || B[i] === BIOME.MARAIS) && !preserved[i] && H[i] * 0.5 < 2.6) score.push(temp[i] + moist[i]);
+    }
+    if (jungle < n * 0.02 && score.length > 100) {
+      score.sort((a, b) => b - a);
+      const cut = score[Math.floor(n * 0.03)] ?? score[score.length - 1];
+      for (let i = 0; i < n; i++) {
+        if ((B[i] === BIOME.FORET || B[i] === BIOME.SAVANE || B[i] === BIOME.PLAINE || B[i] === BIOME.MARAIS) && !preserved[i] && H[i] * 0.5 < 2.6 && temp[i] + moist[i] >= cut) B[i] = BIOME.JUNGLE;
+      }
+    }
   }
 
   const idx = (i, j) => (i < 0 || j < 0 || i >= w || j >= d ? -1 : j * w + i);
@@ -392,6 +418,17 @@ export function generateWorld(o) {
     if (fbm(wx(i) / 9 + 17, wz(i) / 9, seed + 404, 2) > 0.64) S[i] = SURF.SABLE_MOUVANT;
   }
 
+  // 8 bis. Pas de jungle minuscule : une poche de moins de 30 cellules redevient forêt (on ne s'y balance pas).
+  {
+    const seen = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      if (seen[i] || B[i] !== BIOME.JUNGLE) continue;
+      const comp = [i]; seen[i] = 1;
+      for (let h = 0; h < comp.length; h++) for (const j of neighbours(comp[h])) if (j >= 0 && !seen[j] && B[j] === BIOME.JUNGLE) { seen[j] = 1; comp.push(j); }
+      if (comp.length < 30) for (const k of comp) B[k] = BIOME.FORET;
+    }
+  }
+
   // 9. Point de départ : centre de la zone préservée, sinon plaine sèche la plus proche du centre.
   let spawn = [cx, cz];
   if (P) spawn = [P.x0 + P.w / 2, P.z0 + P.d / 2 + 6];
@@ -404,15 +441,68 @@ export function generateWorld(o) {
     }
   }
 
+  // 9 bis. Région cybernétique : plateau sec et plat, sans rivière ni grotte, loin du départ (une seule par monde).
+  // Essais de plus en plus tolérants (rayon, distance, part de terre) pour qu'elle existe dans presque tous les mondes.
+  const regions = {};
+  {
+    const side = Math.min(w, d);
+    const R0 = Math.max(CYBER_REGION.minRadius, Math.round(side * CYBER_REGION.radiusFrac));
+    const tries = [
+      { R: R0, minD: CYBER_REGION.minDist, maxD: CYBER_REGION.maxDist, land: 0.85, sample: 0.08 },
+      { R: R0, minD: 0.12, maxD: 0.5, land: 0.75, sample: 0.2 },
+      { R: CYBER_REGION.minRadius, minD: 0.1, maxD: 0.6, land: 0.6, sample: 0.5 },
+    ];
+    for (const tr of tries) {
+      if (regions.cyber) break;
+      const R = tr.R;
+      const cands = [];
+      for (let i = 0; i < n; i++) {
+        const x = wx(i), z = wz(i);
+        const dd = Math.hypot(x - spawn[0], z - spawn[1]);
+        if (dd < side * tr.minD || dd > side * tr.maxD) continue;
+        const ci = i % w, cj = (i / w) | 0;
+        if (ci < R + 3 || cj < R + 3 || ci >= w - R - 3 || cj >= d - R - 3) continue;
+        if (preserved[i] || B[i] === BIOME.MONTAGNE || W[i] !== WATER_NONE || H[i] <= seaH + 1 || H[i] > 6) continue;
+        if (hash2(i, 515, seed) > tr.sample) continue;              // échantillon (coût borné)
+        cands.push(i);
+      }
+      cands.sort((a, b) => hash2(a, 516, seed) - hash2(b, 516, seed));
+      for (const c of cands) {
+        const ci = c % w, cj = (c / w) | 0;
+        let ok = true, land = 0, sum = 0;
+        for (let dj = -R - 2; dj <= R + 2 && ok; dj++) for (let di = -R - 2; di <= R + 2; di++) {
+          if (di * di + dj * dj > (R + 2) * (R + 2)) continue;
+          const k = idx(ci + di, cj + dj);
+          if (k < 0 || preserved[k] || W[k] !== WATER_NONE || S[k] === SURF.SABLE_MOUVANT) { ok = false; break; }
+          if (H[k] > seaH + 1) { land++; sum += H[k]; }
+        }
+        if (!ok || land < Math.PI * (R + 2) * (R + 2) * tr.land) continue;
+        const base = Math.max(seaH + 2, Math.min(6, Math.round(sum / land)));
+        const pinnedCyber = new Set();
+        for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) {
+          if (di * di + dj * dj > R * R) continue;
+          const k = idx(ci + di, cj + dj);
+          H[k] = base; B[k] = BIOME.CYBER; S[k] = SURF.AUTO; CG[k] = 0; CF[k] = 0;
+          pinnedCyber.add(k);
+        }
+        enforceSlope(H, w, d, [...pinnedCyber], 4, pinnedCyber);
+        regions.cyber = { x: wx(c), z: wz(c), y: base * 0.5, radius: R };
+        break;
+      }
+    }
+  }
+
   // 10. Flore et faune.
   const flora = [], fauna = [];
   const maxFlora = o.maxFlora ?? 1000, maxFauna = o.maxFauna ?? 140;
   const nearSpawn = (x, z) => Math.hypot(x - spawn[0], z - spawn[1]) < 5;
+  // Cœur de la région cybernétique laissé libre (usine du peuple mécha).
+  const nearCyberCore = (x, z) => !!regions.cyber && Math.hypot(x - regions.cyber.x, z - regions.cyber.z) < 4.5;
   const dry = (i) => W[i] === WATER_NONE && H[i] > seaH && S[i] !== SURF.SABLE_MOUVANT && S[i] !== SURF.GLACE;
   for (let i = 0; i < n && flora.length < maxFlora; i++) {
     if (preserved[i] || !dry(i) || CG[i] > 0) continue;
     const x = wx(i), z = wz(i);
-    if (nearSpawn(x, z)) continue;
+    if (nearSpawn(x, z) || nearCyberCore(x, z)) continue;
     const table = FLORA[B[i]];
     let r = hash2(i, 77, seed);
     // Rares cristaux de pouvoir en surface (le gros des cristaux est dans les grottes).
@@ -442,5 +532,7 @@ export function generateWorld(o) {
     for (const [species, p] of FAUNA[B[i]]) { if (rr < p) { fauna.push({ species, x, z, y: H[i] * 0.5 }); break; } rr -= p; }
   }
 
-  return { layers: L, spawn, flora, fauna, stats: { rivers, falls, caves, flora: flora.length, fauna: fauna.length } };
+  let jungle = 0;
+  for (let i = 0; i < n; i++) if (B[i] === BIOME.JUNGLE) jungle++;
+  return { layers: L, spawn, flora, fauna, regions, stats: { rivers, falls, caves, jungle, cyber: regions.cyber ? 1 : 0, flora: flora.length, fauna: fauna.length } };
 }

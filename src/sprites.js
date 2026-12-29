@@ -651,45 +651,164 @@ function drawTRex(step) {
 }
 
 /**
- * Mécha : robot de travail trapu, aux proportions du yéti (gros torse arrondi, bras longs, jambes courtes).
- * Tête en dôme et visière sombre où brillent deux yeux obliques en V qui ne se touchent pas ; épaulières
- * arrondies à bande orange, voyant de poitrine. pose : 0 repos, 1 respiration, 2/3 marche, 4 coup.
+ * Mécha dessiné d'après le dessin du fils de David : tête ronde et claire avec deux grands yeux ronds (sourcils en V
+ * séparés, l'esprit de la première demande), corne-antenne dressée, pointes aux épaules, torse large et noir, longs
+ * bras noirs qui descendent bas et finissent en grandes griffes claires, jambes courtes et grands pieds clairs.
+ * pose : 0 repos, 1 respiration, 2/3 marche, 4 coup de griffe. pal : couleurs (le peuple mécha a les siennes).
  */
-function drawMecha(pose) {
+export const MECHA_PALETTE = Object.freeze({ head: 0xe9edf2, headShade: 0xb6bec9, body: 0x1d2028, bodyHi: 0x343a48, claw: 0xe9edf2, eye: 0x101420, pupil: 0x5af0ff, brow: 0x101420, core: 0x5af0ff, spike: 0xc8ced8 });
+export const ROBOT_PALETTE = Object.freeze({ head: 0xdfe8e4, headShade: 0xa8bab4, body: 0x24585a, bodyHi: 0x3a7c7a, claw: 0xf0c060, eye: 0x101420, pupil: 0x9af07a, brow: 0x101420, core: 0xf0c060, spike: 0xf0c060 });
+function drawMecha(pose, pal = MECHA_PALETTE) {
   const p = new PixelBuffer(CELL, CELL);
-  const W = 0xe8ecf2, WS = 0xb4bcc8, D = 0x3c4452, DK = 0x262c38, OR = 0xf08a30, EYE = 0x5af0ff, VIS = 0x141a26, AMB = 0xffc040;
   const bob = pose === 1 ? 1 : 0;
-  // jambes courtes et pieds larges
-  const legs = pose === 2 ? [[4, 12], [9, 13]] : pose === 3 ? [[4, 13], [9, 12]] : [[4, 13], [9, 13]];
-  for (const [x, y0] of legs) { p.rect(x, y0, 3, 15 - y0, D); p.hline(x - 1, x + 3, 15, DK); p.hline(x, x + 2, y0, WS); }
-  // torse arrondi façon yéti
-  p.ellipse(8, 9 + bob, 5, 4.6, W);
-  for (let y = 10; y < 14; y++) for (let x = 3; x < 13; x++) if (p.alpha(x, y + bob) && y >= 12) p.set(x, y + bob, WS);
-  p.rect(6, 10 + bob, 4, 2, D); p.set(7, 10 + bob, AMB); p.set(8, 10 + bob, AMB);        // ventilation + voyant
-  // tête en dôme, visière et yeux en V (deux traits séparés)
-  p.ellipse(8, 4.2 + bob, 3.6, 2.6, W);
-  p.hline(5, 10, 4 + bob, VIS); p.hline(5, 10, 5 + bob, VIS);
-  p.set(5, 4 + bob, EYE); p.set(6, 5 + bob, EYE);
-  p.set(10, 4 + bob, EYE); p.set(9, 5 + bob, EYE);
-  p.vline(11, 1 + bob, 2 + bob, WS); p.set(11, 0 + bob, OR);                               // antenne
-  // épaulières
-  p.ellipse(3, 6.5 + bob, 2, 1.6, W); p.ellipse(13, 6.5 + bob, 2, 1.6, W);
-  p.hline(2, 4, 7 + bob, OR); p.hline(12, 14, 7 + bob, OR);
-  // bras : le droit cogne en pose 4
-  p.rect(1, 8 + bob, 2, 4, D); p.rect(0, 12 + bob, 3, 2, WS);
-  if (pose === 4) { p.rect(13, 7, 3, 2, D); p.rect(14, 6, 2, 4, WS); }
-  else { p.rect(13, 8 + bob, 2, 4, D); p.rect(13, 12 + bob, 3, 2, WS); }
+  // jambes courtes, grands pieds clairs
+  const lift = pose === 2 ? [1, 0] : pose === 3 ? [0, 1] : [0, 0];
+  p.rect(5, 12 - lift[0], 2, 2, pal.body); p.rect(9, 12 - lift[1], 2, 2, pal.body);
+  p.rect(3, 14 - lift[0], 4, 2, pal.head); p.hline(3, 6, 15 - lift[0], pal.headShade);
+  p.rect(9, 14 - lift[1], 4, 2, pal.head); p.hline(9, 12, 15 - lift[1], pal.headShade);
+  // torse large et noir
+  p.ellipse(8, 9 + bob, 5.2, 3.8, pal.body);
+  p.hline(5, 10, 7 + bob, pal.bodyHi); p.hline(4, 6, 8 + bob, pal.bodyHi);
+  p.set(8, 9 + bob, pal.core); p.set(7, 9 + bob, pal.bodyHi);                                   // cœur lumineux
+  // pointes aux épaules
+  p.set(3, 5 + bob, pal.spike); p.set(2, 4 + bob, pal.spike); p.set(13, 5 + bob, pal.spike); p.set(14, 4 + bob, pal.spike);
+  // longs bras noirs et grandes griffes claires ; le bras droit frappe en pose 4
+  const swing = pose === 2 ? 1 : pose === 3 ? -1 : 0;
+  p.rect(1, 6 + bob, 2, 7 + swing, pal.body); p.vline(1, 6 + bob, 9 + bob, pal.bodyHi);
+  const ly = 13 + bob + swing;
+  p.set(0, ly, pal.claw); p.set(1, ly + 1, pal.claw); p.set(2, ly, pal.claw); p.set(3, ly + 1, pal.claw);
+  if (pose === 4) {
+    p.rect(13, 6, 3, 2, pal.body); p.set(15, 5, pal.claw); p.set(15, 8, pal.claw); p.set(14, 4, pal.claw); p.set(14, 9, pal.claw);
+  } else {
+    p.rect(13, 6 + bob, 2, 7 - swing, pal.body); p.vline(14, 6 + bob, 9 + bob, pal.bodyHi);
+    const ry = 13 + bob - swing;
+    p.set(12, ry + 1, pal.claw); p.set(13, ry, pal.claw); p.set(14, ry + 1, pal.claw); p.set(15, ry, pal.claw);
+  }
+  // tête ronde et claire, deux grands yeux ronds, sourcils en V qui ne se touchent pas
+  p.ellipse(8, 4 + bob, 3.6, 3, pal.head);
+  p.hline(5, 11, 6 + bob, pal.headShade);
+  p.rect(5, 3 + bob, 2, 2, pal.eye); p.rect(9, 3 + bob, 2, 2, pal.eye);
+  p.set(5, 3 + bob, pal.pupil); p.set(10, 3 + bob, pal.pupil);
+  p.set(5, 2 + bob, pal.brow); p.set(6, 2 + bob, pal.head);                                      // sourcil gauche (\)
+  p.set(4, 1 + bob, pal.brow);
+  p.set(10, 2 + bob, pal.brow); p.set(11, 1 + bob, pal.brow);                                    // sourcil droit (/)
+  // corne-antenne dressée au sommet
+  p.vline(8, 0, 1 + bob, pal.spike);
   return p.outline(OUTLINE);
 }
 
 function drawMechaIcon() {
+  const p = drawMecha(0);
+  return p;
+}
+
+/* ---------------------------------------------------------------- Lot 6 : jungle, tigres, grand squelette, peuple mécha */
+/** Arbre de la jungle : tronc haut, deux longues branches horizontales où l'on s'accroche, lianes, canopée. */
+function drawJungleTree(rng) {
   const p = new PixelBuffer(CELL, CELL);
-  p.ellipse(8, 9, 5, 4.6, 0xe8ecf2);
-  p.ellipse(8, 4.4, 3.6, 2.6, 0xe8ecf2);
-  p.hline(5, 10, 4, 0x141a26); p.hline(5, 10, 5, 0x141a26);
-  p.set(5, 4, 0x5af0ff); p.set(6, 5, 0x5af0ff); p.set(10, 4, 0x5af0ff); p.set(9, 5, 0x5af0ff);
-  p.hline(3, 12, 11, 0xf08a30);
-  p.rect(5, 13, 2, 2, 0x3c4452); p.rect(9, 13, 2, 2, 0x3c4452);
+  const TR = 0x6a4426, TRD = 0x4a2c16, L1 = 0x1f6a32, L2 = 0x2f8a40, L3 = 0x5cc060, LI = 0x3aa048;
+  p.rect(7, 5, 2, 11, TR); p.vline(7, 5, 15, TRD);
+  p.hline(1, 14, 6, TR); p.hline(2, 13, 7, TRD);                       // branches
+  p.ellipse(1.5, 5.5, 1.6, 1.2, L2); p.ellipse(14.5, 5.5, 1.6, 1.2, L2); // touffes au bout
+  p.vline(3, 8, 11, LI); p.vline(12, 8, 12, LI); p.vline(10, 8, 10, LI); // lianes
+  p.ellipse(8, 2.6, 6.4, 2.8, L1);
+  for (let y = 0; y < 6; y++) for (let x = 0; x < CELL; x++) {
+    if (p.get(x, y) !== L1) continue;
+    if (rng() < 0.45) p.set(x, y, L2);
+    if (y < 2 && rng() < 0.4) p.set(x, y, L3);
+  }
+  return p.outline(OUTLINE);
+}
+/** Tigre (face à droite) : pelage orange à rayures, ventre et museau clairs, queue relevée. step : pattes. */
+function drawTiger(step) {
+  const p = new PixelBuffer(CELL, CELL);
+  const O = 0xf08a28, OD = 0xc86a18, S = 0x1a1418, W = 0xfff0dc, E = 0x8af07a, N = 0x2a1a1a;
+  p.ellipse(7, 9, 5.4, 2.8, O);                                       // corps
+  for (let y = 9; y < 12; y++) for (let x = 3; x < 12; x++) if (p.alpha(x, y) && y >= 11) p.set(x, y, W);
+  const legs = step ? [[3, 11], [5, 12], [9, 11], [11, 12]] : [[3, 12], [5, 11], [9, 12], [11, 11]];
+  for (const [x, y] of legs) { p.vline(x, y, 14, O); p.set(x, 15, W); }
+  p.ellipse(12.4, 6.6, 2.8, 2.5, O);                                  // tête
+  p.set(11, 4, O); p.set(14, 4, O); p.set(11, 3, S); p.set(14, 3, S);   // oreilles
+  p.rect(13, 7, 3, 2, W); p.set(15, 7, N);                            // museau et truffe
+  p.set(12, 6, E); p.set(14, 6, E);                                   // yeux verts
+  for (const x of [4, 7, 10]) { p.vline(x, 7, 9, S); }                // rayures
+  p.set(5, 7, S); p.set(8, 7, S); p.set(12, 5, S); p.set(13, 4, S);
+  p.vline(1, 5, 8, O); p.set(1, 4, S); p.set(2, 8, O);                // queue relevée
+  return p.outline(OUTLINE);
+}
+/** Tigre caché : un buisson épais d'où dépassent deux yeux et des oreilles rayées. */
+function drawTigerHidden(rng) {
+  const p = new PixelBuffer(CELL, CELL);
+  p.ellipse(8, 11, 7, 4.6, 0x1f6a32);
+  for (let y = 6; y < 16; y++) for (let x = 0; x < CELL; x++) if (p.alpha(x, y) && rng() < 0.45) p.set(x, y, 0x2f8a40);
+  p.set(6, 7, 0xf08a28); p.set(10, 7, 0xf08a28); p.set(6, 6, 0x1a1418); p.set(10, 6, 0x1a1418);
+  p.rect(6, 9, 1, 1, 0x8af07a); p.rect(9, 9, 1, 1, 0x8af07a);
+  return p.outline(OUTLINE);
+}
+/** Grand Squelette (boss) : énorme crâne rond à couronne, yeux jaunes, grand sourire, bras osseux. Pas effrayant. */
+function drawBigSkeleton(step) {
+  const p = new PixelBuffer(CELL, CELL);
+  const B = 0xf2ead8, BS = 0xc8bea8, E = 0x2a2030, Y = 0xffe060, G = 0xf0c040, R = 0x9a5ae0;
+  const lift = step ? 1 : 0;
+  p.vline(6, 12, 15, B); p.vline(10, 12, 15, B); p.hline(4, 6, 15, B); p.hline(10, 12, 15, B);
+  p.rect(6, 9, 5, 3, BS); p.hline(5, 11, 9, B); p.hline(5, 11, 11, B); p.vline(8, 9, 12, B);
+  p.hline(5, 11, 8, R); p.set(12, 9, R); p.set(12, 10, R);                          // cape violette
+  p.vline(3, 8 - lift, 12 - lift, B); p.set(2, 13 - lift, B); p.set(4, 13 - lift, B);
+  p.vline(13, 7 + lift, 11 + lift, B); p.set(12, 12 + lift, B); p.set(14, 12 + lift, B);
+  p.ellipse(8, 4.4, 5, 3.6, B);
+  p.rect(5, 3, 2, 2, E); p.rect(9, 3, 2, 2, E); p.set(6, 3, Y); p.set(10, 3, Y);
+  p.set(8, 5, BS);
+  p.hline(5, 11, 7, E); p.set(4, 6, E); p.set(12, 6, E); p.set(6, 7, B); p.set(8, 7, B); p.set(10, 7, B);
+  p.hline(5, 11, 1, G); p.set(5, 0, G); p.set(8, 0, G); p.set(11, 0, G);             // couronne
+  return p.outline(OUTLINE);
+}
+/** Robot du peuple mécha (même silhouette que le mécha, couleurs à lui). Endormi : yeux fermés, sans cœur lumineux. */
+function drawRobotFolk(pose, asleep = false) {
+  const pal = asleep ? { ...ROBOT_PALETTE, pupil: ROBOT_PALETTE.eye, core: ROBOT_PALETTE.bodyHi } : ROBOT_PALETTE;
+  return drawMecha(pose, pal);
+}
+/** Usine du peuple mécha : bâtiment de métal, cheminée, roue dentée, porte et lumières. */
+function drawFactory() {
+  const p = new PixelBuffer(CELL, CELL);
+  const M = 0x8a94a4, MD = 0x5a6474, MK = 0x343a48, C = 0x5af0ff, Y = 0xf0c060;
+  p.rect(1, 6, 14, 10, M); p.hline(1, 14, 6, 0xb6bec9); p.rect(1, 14, 14, 2, MD);
+  p.rect(11, 1, 3, 5, MD); p.hline(11, 13, 1, MK);                       // cheminée
+  p.rect(6, 10, 4, 6, MK); p.vline(8, 10, 15, MD);                       // porte
+  p.ellipse(4.5, 9.5, 1.8, 1.8, Y); p.set(4, 9, MK); p.set(5, 10, MK);     // roue dentée
+  p.set(11, 9, C); p.set(13, 9, C); p.set(12, 11, C);                     // voyants
+  return p.outline(OUTLINE);
+}
+/** Hangar : abri arrondi en tôle. */
+function drawHangar() {
+  const p = new PixelBuffer(CELL, CELL);
+  p.ellipse(8, 12, 7, 6, 0x9aa4b4);
+  p.rect(0, 12, 16, 4, 0x9aa4b4);
+  for (let x = 2; x < 15; x += 3) p.vline(x, 7, 15, 0x6a7484);
+  p.rect(6, 11, 4, 5, 0x2a303c); p.set(8, 9, 0x5af0ff);
+  return p.outline(OUTLINE);
+}
+/** Tas de ferraille : plaques, engrenage, boulons. */
+function drawScrap() {
+  const p = new PixelBuffer(CELL, CELL);
+  p.ellipse(8, 13, 6, 2.6, 0x6a7484);
+  p.rect(3, 10, 5, 3, 0x9aa4b4); p.rect(8, 9, 4, 4, 0x8a6a4a);
+  p.ellipse(10, 9, 2, 2, 0xc8ced8); p.set(10, 9, 0x343a48);
+  p.set(5, 11, 0xf0c060); p.set(12, 12, 0xf0c060);
+  return p.outline(OUTLINE);
+}
+/** Borne lumineuse de la région cybernétique. */
+function drawBeacon(on) {
+  const p = new PixelBuffer(CELL, CELL);
+  p.rect(7, 5, 2, 10, 0x5a6474); p.hline(5, 10, 15, 0x343a48);
+  p.ellipse(8, 3.5, 2.4, 2.4, on ? 0x5af0ff : 0x3aa0b0); p.set(7, 2, 0xe0ffff);
+  return p.outline(OUTLINE);
+}
+/** Icône du pouvoir de l'éclair. */
+function drawThunder() {
+  const p = new PixelBuffer(CELL, CELL);
+  p.ellipse(8, 4, 6, 3, 0x8a94b4); p.ellipse(6, 3, 3, 2, 0xb6bed8);
+  const Y = 0xffe85a;
+  p.vline(9, 6, 8, Y); p.vline(8, 8, 10, Y); p.hline(7, 10, 10, Y); p.vline(10, 10, 12, Y); p.vline(9, 12, 15, Y); p.set(8, 9, 0xfff8c0);
   return p.outline(OUTLINE);
 }
 
@@ -951,6 +1070,17 @@ export const SPRITE_ANIMS = Object.freeze({
   lampe: { frames: [104, 105], fps: 3 },
   armure_gelee: { frames: [106], fps: 1 },
   goutte_lave: { frames: [107], fps: 1 },
+  arbre_jungle: { frames: [108], fps: 1 },
+  tigre: { frames: [109, 110], fps: 7 },
+  tigre_cache: { frames: [111], fps: 1 },
+  grand_squelette: { frames: [112, 113], fps: 4 },
+  robot: { frames: [114, 115], fps: 6 },
+  robot_dort: { frames: [116], fps: 1 },
+  usine: { frames: [117], fps: 1 },
+  hangar: { frames: [118], fps: 1 },
+  ferraille: { frames: [119], fps: 1 },
+  borne: { frames: [120, 121], fps: 2 },
+  eclair: { frames: [122], fps: 1 },
 });
 
 /* ======================================================================== */
@@ -962,6 +1092,8 @@ export const TILES = Object.freeze({
   CUSTOM_1: 12, CUSTOM_2: 13, CUSTOM_3: 14, LAVA: 15,
   // Monde ouvert (biomes, liquides, grottes)
   QUICKSAND: 16, ICE: 17, MUD: 18, SLIME: 19, FOREST_GRASS: 20, DRY_GRASS: 21, CAVE_STONE: 22, WATERFALL: 23,
+  // Lot 6 : jungle, région cybernétique
+  JUNGLE_GRASS: 24, METAL: 25, METAL_SIDE: 26,
 });
 
 function noiseTile(rng, base, variants) {
@@ -1130,6 +1262,25 @@ const EXTRA_TILE_PAINTERS = [
     }
     return p;
   },
+  /* JUNGLE_GRASS */ (rng) => {
+    const p = noiseTile(rng, 0x1f6a2e, [[0.2, 0x175a24], [0.12, 0x2f8a3a]]);
+    for (let i = 0; i < 4; i++) { const x = (rng() * 14) | 0, y = (rng() * 14) | 0; p.set(x, y, 0x5cc060); p.set(x + 1, y + 1, 0x2f8a3a); }
+    return p;
+  },
+  /* METAL */ (rng) => {
+    const p = noiseTile(rng, 0x8a94a4, [[0.08, 0x7a8494], [0.05, 0x9aa4b4]]);
+    p.hline(0, CELL - 1, 0, 0x5a6474); p.vline(0, 0, CELL - 1, 0x5a6474);
+    for (const [x, y] of [[2, 2], [13, 2], [2, 13], [13, 13]]) p.set(x, y, 0xc8ced8);
+    const y = 4 + ((rng() * 8) | 0);
+    p.hline(3, 12, y, 0x3aa0b0); p.vline(12, y, 12, 0x3aa0b0); p.set(12, 12, 0x5af0ff);   // circuit
+    return p;
+  },
+  /* METAL_SIDE */ (rng) => {
+    const p = noiseTile(rng, 0x5a6474, [[0.08, 0x4a5464], [0.05, 0x6a7484]]);
+    p.hline(0, CELL - 1, 0, 0x8a94a4); p.hline(0, CELL - 1, 8, 0x4a5464);
+    p.set(3, 4, 0xc8ced8); p.set(12, 4, 0xc8ced8); p.set(3, 12, 0xc8ced8); p.set(12, 12, 0xc8ced8);
+    return p;
+  },
 ];
 
 function customTile(rng, i) {
@@ -1264,6 +1415,12 @@ export function generateSpriteAtlas(seed = 1337) {
   put(102, drawTorch(false)); put(103, drawTorch(true));
   put(104, drawLamp(false)); put(105, drawLamp(true));
   put(106, drawJellyArmor()); put(107, drawLavaDrop());
+  put(108, drawJungleTree(mulberry32(seed + 108)));
+  put(109, drawTiger(false)); put(110, drawTiger(true)); put(111, drawTigerHidden(mulberry32(seed + 111)));
+  put(112, drawBigSkeleton(false)); put(113, drawBigSkeleton(true));
+  put(114, drawRobotFolk(2)); put(115, drawRobotFolk(3)); put(116, drawRobotFolk(0, true));
+  put(117, drawFactory()); put(118, drawHangar()); put(119, drawScrap());
+  put(120, drawBeacon(true)); put(121, drawBeacon(false)); put(122, drawThunder());
   const atlas = new Atlas(buf, CELL);
   // Copie mutable : le Studio ajoute / renomme des cycles à l'exécution.
   atlas.anims = Object.fromEntries(Object.entries(SPRITE_ANIMS).map(([k, a]) => [k, { frames: [...a.frames], fps: a.fps }]));

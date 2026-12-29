@@ -30,6 +30,7 @@ N’importe quel serveur statique convient (`npx serve`, nginx, Caddy…). Navig
 | `src/plugin-system.js` | Bus de signaux, schémas de propriétés, registre, rechargement à chaud |
 | `src/editor.js` | Éditeur : onglets, inspecteur, éditeur pixel, API d’extension |
 | `src/ai-plugin-builder.js` | Génération de plugins par IA locale (Ollama) |
+| `src/worldgen.js`, `src/arcana.js`, `src/peoples.js`, `src/creator.js`, `src/netcode.js`, `src/nightfall.js`, `src/wilds.js` | Règles pures testées sous Node : monde, magie et boss, peuples, créateur, réseau, nuit, jungle / éclair / peuple mécha |
 | `plugins/*.js` | Plugins livrés (voir section 6) |
 | `docs/NOTICE.md` | Ce document |
 
@@ -73,6 +74,8 @@ Le code généré passe une analyse statique (pas de réseau, pas de stockage, p
 | Y | Lancer le sort choisi |
 | O | Sort suivant |
 | L | Poser un bloc (ou démolir, selon le choix du Sac) |
+| Z | Pouvoir de l’éclair (touche W sur un clavier AZERTY) |
+| Espace (accroché) | Branche suivante dans la jungle ; V : lâcher |
 | F2 | Mode dieu (palette ✨ : faire apparaître, donner, déclencher) |
 | Échap maintenu 3 s | Quitter le mode jeu (retour au mode développeur) |
 | F5 | Basculer Play / Edit (Stop restaure la scène d’avant le Play) |
@@ -263,7 +266,7 @@ Monde ouvert sculptable façon Populous, sans brique : il vit dans la scène (`e
 
 - **Grille** : cellules de 1×1, jusqu’à 256×256. Hauteur par demi-unités (−6 à +20 en y). Sept couches par cellule : hauteur, biome, surface imposée, eau, liquide (eau ou slime), sol et hauteur de grotte.
 - **Monde ouvert** (onglet Terrain) : taille 32 à 256, graine, « Garder la carte actuelle au centre » (elle reste au milieu, raccordée par un anneau de transition), « Peupler » (faune et flore). **🎲 Graine** tire une graine au hasard. La démo est un monde de 192×192, graine 7.
-- **Ce que génère le monde** : continent bruité, chaînes de montagnes, 8 biomes (plaine, forêt, désert, toundra, marais, montagne, plage, savane), rivières qui descendent vers la mer avec cascades, mares dans les marais, banquise dans la toundra, grottes creusées dans la roche (entrée en pente, salle au bout), sables mouvants dans le désert.
+- **Ce que génère le monde** : continent bruité, chaînes de montagnes, 10 biomes (plaine, forêt, désert, toundra, marais, montagne, plage, savane, **jungle** chaude et humide, et une **région cybernétique** : plateau de métal plat, unique, loin du départ, où vit le peuple mécha), rivières qui descendent vers la mer avec cascades, mares dans les marais, banquise dans la toundra, grottes creusées dans la roche (entrée en pente, salle au bout), sables mouvants dans le désert.
 - **Pinceaux** : ▲ Élever, ▼ Abaisser, ▬ Aplanir (à la hauteur du premier clic), ≈ Lisser, ⛰ Montagne, ≋ Fleuve (creuse sous le niveau d’eau), ◠ Grotte (à la hauteur choisie), ◌ Sable mouvant, 🖌 Matière (herbe, sable, pierre, neige, glace, terre, boue), ◍ Biome. Réglages Rayon et Force ; maintenir le clic répète l’effet.
 - **Contrainte Populous** : la pente entre deux cellules voisines est limitée, le relief voisin suit le pinceau (pas pour les pinceaux de surface et de biome).
 - **Annuler** : 30 niveaux (toutes les couches).
@@ -354,6 +357,7 @@ Bestiaire du monde ouvert. Le générateur place les créatures selon le biome ;
 | Chauve-souris | grottes | vol | 1 | aile |
 | Crabe | plage | marche, amphibie | 2 | carapace |
 | Golem de pierre | montagne | marche lente, frappe fort | 12 | minerai ×3 |
+| Tigre | jungle | caché dans un buisson, bondit et poursuit ~9 s | 5 | fourrure ×2 |
 | Raptor | météorites | course, en meute | 4 | os |
 | Tricératops | météorites | charge à mi-distance | 12 | corne |
 | T-rex | météorites (rare) | grand, mord de loin | 30 | métal ×4 |
@@ -372,7 +376,9 @@ Réglages : `interval` (150 s ; 0 = seulement à la demande), `firstDelay` (60 s
 
 ### mecha
 
-Armure mécha. Se fabrique à l’atelier (**Mécha : metal×8 + minerai×4 + bois×4**), puis **N** (ou le bouton tactile **Mécha**) pour monter dedans ou en descendre.
+Armure mécha. Elle **ne se fabrique plus** : on la gagne en battant le **Grand Squelette**, boss de la nuit (voir *boss*). Ensuite **N** (ou le bouton tactile **Mécha**) pour monter dedans ou en descendre. Une ancienne recette « item mecha » gardée dans une sauvegarde est ignorée.
+
+- Son dessin vient du dessin du fils de David : tête ronde et claire, deux grands yeux ronds sous des sourcils en V qui ne se touchent pas, corne-antenne, pointes aux épaules, torse large et noir, longs bras noirs à grandes griffes, jambes courtes et grands pieds clairs. La nuit, ses yeux éclairent autour de lui.
 
 - Un robot de travail trapu, aux proportions du yéti : gros torse arrondi, épaulières à bande orange, tête en dôme dont la visière sombre montre deux yeux obliques en V qui ne se touchent pas.
 - Le **blindage** (12 demi-cœurs, jauge bleue sous la barre d’objets) encaisse tous les coups à la place des cœurs.
@@ -468,6 +474,12 @@ Trois **gardiens** dorment dans leur antre (cercle doré au sol), à 45–95 m d
 - Sous 50 % de vie, il **enrage** : plus rapide, attaques plus fréquentes.
 - Il est **insensible à son propre élément** et prend **double dégâts** de sa faiblesse ; il ne recule pas sous les coups.
 - Si l’on s’éloigne ou si l’on meurt, il rentre se rendormir (sa vie ne remonte pas).
+
+**Le Grand Squelette, boss de la nuit.** Un énorme squelette à couronne et cape violette, rigolo plutôt qu’effrayant. Il n’a pas d’antre : quand la nuit est bien noire, il **sort de terre** à 14–20 m du héros (une fois par nuit) et le suit. À l’aube, il **retourne dormir** sous terre et revient la nuit suivante, avec toute sa vie, tant qu’il n’est pas vaincu.
+
+- **Seule la foudre ⚡ le blesse** (double dégâts) : le **pouvoir de l’éclair** (3 torches à l’atelier, voir *thunder*) ou le sort Foudre. Épée, poings du mécha et autres éléments ne lui font rien ; un bandeau le rappelle.
+- Attaque spéciale : **pluie d’os** annoncée par des cercles au sol ; enragé, il appelle deux squelettes farceurs.
+- Récompense : **l’armure mécha**, un anneau de foudre ★★, 3 cristaux de foudre et un cœur de plus. Vaincu, il ne revient plus (gardé dans la sauvegarde).
 - Vaincu : récompenses ci-dessus, vie pleine et **+1 cœur** par gardien (3 au plus). Un gardien vaincu ne revient pas dans cette partie (sauvegardé).
 
 Brique **Boss** (`boss`, `home`) avec une brique Health : on peut placer un gardien à la main. Réglage : `enabled`.
@@ -560,6 +572,40 @@ Réglage : `placeKey` (KeyL).
 - **Armure en gelée de slime** (gelée ×8) : la mettre dans le Sac, rubrique **Nuit**. La lave ne brûle plus : on marche dedans, et **V** au bord d’une mare récolte une **goutte de lave** (pour les torches et les lampes). Sans l’armure : « Trop chaud ! ».
 
 Réglages : `creatures`, `maxCreatures`, `spawnEvery`, `lightTolerance`, `lights`, `autoTorch`, `lavaPools`.
+
+### jungle — de branche en branche
+
+Dans la jungle, les arbres portent deux longues branches. **Sauter sous une branche suffit pour s’y accrocher** (pas de bouton en plus).
+
+- Accroché, **Saut** lance le héros vers la branche de l’arbre suivant (2 à 8,5 m), dans la direction du joystick ou des flèches, sinon droit devant. Sans arbre à portée, Saut fait lâcher avec un bond.
+- **Creuser** (V, bouton Creuser) lâche la branche sur place.
+- Le vol est piloté par le moteur (trajectoire en creux de liane, même résultat quel que soit le nombre d’images par seconde). Pas d’accroche en mécha, à la nage, en bateau.
+- Chaque saut de branche donne de l’expérience d’escalade. Un arbre de jungle abattu (souche) n’a plus de branche.
+
+Réglage : `enabled`. Service `jungle` : `hanging`, `swinging`, `tree`, `jump([x, z])`, `release()`, `grab(arbre)`, `hangPoint(arbre, côté)`.
+
+**Tigres de la jungle.** Ils se cachent dans des buissons épais (on ne voit que leurs yeux et leurs oreilles rayées). Quand on passe à moins de 6,5 m, ou qu’on frappe le buisson, le tigre **bondit** et poursuit le héros environ 9 s, puis abandonne et retourne se cacher près de son nid. ½ cœur par contact, 5 PV, butin : fourrure. Leur apparence (cycles `tigre`, `tigre_cache`) se modifie dans le Studio.
+
+### thunder — pouvoir de l’éclair
+
+« Il faut trois flammes pour avoir l’éclair » : les flammes du jeu sont les **torches**. Recette à l’atelier : **Éclair (pouvoir) : torche ×3**. Le pouvoir reste acquis.
+
+- **Z** (sur un clavier AZERTY, la touche **W**) ou le bouton tactile **⚡ Éclair** : le tonnerre gronde et la foudre tombe du ciel sur **jusqu’à 3 créatures** à moins de 10 m, le boss d’abord (3 dégâts, élément foudre). Sans cible, elle tombe devant le héros. Recharge : 2,5 s.
+- C’est l’arme contre le **Grand Squelette**.
+
+Réglage : `key` (KeyZ). Service `thunder` : `owned`, `cooldown`, `strike()`.
+
+### mechapeople — le peuple mécha
+
+Le monde ouvert contient une **région cybernétique** (sol de métal, bornes lumineuses, tas de ferraille). En son centre se dresse l’**usine du peuple mécha**. Les robots ont la silhouette du mécha, en vert d’eau et or.
+
+1. **Ramasser la ferraille** (X sur un tas, ou laisser les robots le faire).
+2. À l’usine, Sac (**I**) → rubrique **Peuple mécha** → **🤖 Construire un robot** (ferraille ×6). 8 robots au plus.
+3. Les robots travaillent seuls : ils **rapportent la ferraille** au stock de l’usine, un **bâtisseur** construit un **hangar** dès que le stock atteint 6, et **la nuit ils veillent** autour de l’usine, yeux allumés : leur lumière fait fuir les créatures de la nuit.
+4. Tant qu’ils dépendent de toi, leur **énergie** baisse (5 min) : **🔋 Recharger** à l’usine (ferraille ×2). À zéro, un robot s’endort. **🔩 Donner 4 ferrailles** accélère les hangars.
+5. Avec **3 robots et 2 hangars**, **🗽 Rendre le peuple indépendant** : les robots se rechargent seuls à l’usine, construisent **eux-mêmes** un robot toutes les 2 min (8 ferrailles du stock) et **t’offrent 2 métal** quand tu passes à l’usine (toutes les 3 min).
+
+Tout est gardé dans la sauvegarde. Réglage : `enabled`. Service `mechapeople` : `usine`, `robots()`, `hangars()`, `stock`, `independent`, `status()`, `buildRobot()`, `recharge()`, `giveScrap(n)`, `makeIndependent()`, `energyOf(robot)`, `taskOf(robot)`. Brique `Robot` (énergie). Règles pures : `src/wilds.js`.
 
 ### kiosk
 
@@ -658,6 +704,10 @@ Tout passe par le bus : un plugin émet, d’autres écoutent. Jokers : `volcano
 | `rpg:resisted` | `{ entity, element }` | rpg |
 | `creator:changed`, `creator:spawned`, `creator:rule` | `{ counts }`, `{ kind, id, entity }`, `{ id, text }` | creator |
 | `creator:talked`, `creator:deal`, `creator:used`, `creator:god` | `{ entity, name }`, `{ entity, role, take, give }`, `{ item }`, `{ open }` | creator |
+| `jungle:grab`, `jungle:swing`, `jungle:release` | `{ tree, entity }`, `{ from, to, entity }`, `{ entity, reason }` | jungle |
+| `bestiary:ambush`, `bestiary:hide` | `{ entity, species }` : un tigre bondit / retourne se cacher | bestiary |
+| `thunder:strike` | `{ count, targets }` | thunder |
+| `mechapeople:usine`, `mechapeople:robot-built`, `mechapeople:gathered`, `mechapeople:hangar`, `mechapeople:asleep`, `mechapeople:recharged`, `mechapeople:independent`, `mechapeople:gift` | usine posée, robot construit (`by` : `player` ou `people`), ferraille au stock, hangar, robot endormi, recharge, indépendance, cadeau | mechapeople |
 | `daynight:phase` | `{ phase, day, previous }` (`day`, `dusk`, `night`, `dawn`) | daynight |
 | `building:placed`, `building:removed`, `building:selected` | `{ kind, entity, cell, level }`, `{ kind, cell }`, `{ kind }` | building |
 | `nightlife:spawned`, `nightlife:scared`, `nightlife:lava`, `nightlife:armor` | `{ species, entity }`, `{ entity, reason }` (`light`, `dawn`), `{ entity }`, `{ on }` | nightlife |
@@ -714,7 +764,6 @@ Pioche : bois*2 + minerai*2 -> item pioche 1
 Bouclier : bois*2 + minerai*1 -> item bouclier 1
 Baguette : bois*1 + minerai*1 + gelee*2 -> item baguette 1
 Bateau : bois*8 + gelee*1 -> item bateau 1
-Mécha : metal*8 + minerai*4 + bois*4 -> item mecha 1
 Rune de feu : cristal_feu*2 + gelee*1 -> item rune_feu 1
 Rune de glace : cristal_glace*2 + gelee*1 -> item rune_glace 1
 Rune de foudre : cristal_foudre*2 + gelee*1 -> item rune_foudre 1
@@ -726,6 +775,14 @@ Coffre : bois*6 -> item coffre 1
 Lit : bois*4 + gelee*2 -> item lit 1
 Feu de camp : bois*3 + pierre*2 -> item feu 1
 Mur de bois : bois*3 -> block PLANKS 1 2 1
+Blocs de bois : bois*1 -> item bloc_bois 2
+Briques : pierre*2 -> item brique 4
+Pierre taillée : pierre*1 -> item pierre_taillee 1
+Blocs de sable : sable*2 -> item bloc_sable 2
+Torches : bois*1 + lave*1 -> item torche 3
+Lampes : bois*2 + lave*1 -> item lampe 2
+Armure en gelée : gelee*8 -> item armure_gelee 1
+Éclair (pouvoir) : torche*3 -> item eclair 1
 Plancher : bois*2 -> block PLANKS 1 0.25 1
 Marche : brique*2 -> block BRICK 1 0.5 1
 Mur : brique*4 -> block BRICK 1 1 1
@@ -733,7 +790,7 @@ Passerelle : brique*2 + coin*2 -> block PLANKS 2 0.25 1
 Bloc de lave : brique*6 + coin*3 -> block LAVA 1 1 1
 ```
 
-Objets connus : `bois`, `pierre`, `minerai`, `terre`, `sable`, `neige`, `brique` (volcanique), `coin` (pièces), `gelee` (slimes), `hache`, `pioche`, `epee`, `bouclier`, `baguette`, `bateau`, `carapace`, `fourrure`, `aile`, `metal` (météorites), `os`, `corne`, `mecha`, `baies`, `champignon`, `brochette`, `ragout`, `cristal_feu` / `_glace` / `_foudre` / `_terre`, `rune_<élément>`, accessoires `anneau1` à `anneau3` (+ `_<élément>`), `amulette…`, `bottes…`, `coffre`, `lit`, `feu`. Seules les 9 premières recettes ont un raccourci clavier ; toutes sont cliquables. Tout nouveau nom d’objet est accepté. Un bloc fabriqué est posé devant le joueur, aligné sur une grille de 0,5, et tagué `crafted`. Le signal `craft:<id>` utilise le nom en minuscules sans accents (`craft:hache`, `craft:bloc-de-lave`).
+Objets connus : `bois`, `pierre`, `minerai`, `terre`, `sable`, `neige`, `brique` (volcanique), `coin` (pièces), `gelee` (slimes), `hache`, `pioche`, `epee`, `bouclier`, `baguette`, `bateau`, `carapace`, `fourrure`, `aile`, `metal` (météorites), `os`, `corne`, `mecha` (armure mécha, gagnée contre le Grand Squelette), `ferraille` (région cybernétique), `eclair` (pouvoir de l’éclair), `torche`, `lave`, `baies`, `champignon`, `brochette`, `ragout`, `cristal_feu` / `_glace` / `_foudre` / `_terre`, `rune_<élément>`, accessoires `anneau1` à `anneau3` (+ `_<élément>`), `amulette…`, `bottes…`, `coffre`, `lit`, `feu`. Seules les 9 premières recettes ont un raccourci clavier ; toutes sont cliquables. Tout nouveau nom d’objet est accepté. Un bloc fabriqué est posé devant le joueur, aligné sur une grille de 0,5, et tagué `crafted`. Le signal `craft:<id>` utilise le nom en minuscules sans accents (`craft:hache`, `craft:bloc-de-lave`).
 
 ## 10. Services entre plugins
 
@@ -763,6 +820,7 @@ Un service est un objet partagé : `ctx.engine.services.get('nom')`. Il peut êt
 | `village` | `open`, `canConvert`, `peoples()`, `villagers(peuple)`, `setTask(entité, tâche)`, `found(position)`, `feast()`, `give()`, `convert(cible)`, `settleNeighbours()`, `openPanel()`, `closePanel()`, `toggle()` |
 | `audio` | `play(nom, { volume, rate })`, `unlock()`, `state`, `theme`, `sounds`, `themes`, `import(clé, fichier)`, `reset(clé)`, `hasCustom(clé)` |
 | `creator` | `project`, `setProject(p)`, `addMonster(d)`, `addNpc(d)`, `addItem(d)`, `addRule(d)`, `placeMonster(id, pos)`, `placeNpc(id, pos)`, `spawn(id, pos)`, `useItem(id)`, `invincible`, `openGod()`, `closeGod()`, `godOpen` |
+| `terrain.biomeRegion(nom)` | Plus grande tache d’un biome : `{ x, z, y, radius, cells }` ou null (ex. `'jungle'`, `'cybernétique'`) |
 | `daynight` | `time`, `phase`, `darkness` (0–1), `isNight`, `state`, `setPhase(phase, fraction)`, `skipToMorning()` |
 | `building` | `selected`, `select(bloc)`, `place(bloc)`, `demolish()`, `placeables`, `key` |
 | `nightlife` | `lights`, `armor`, `setArmor(oui)`, `torchLit`, `spawn()`, `spawnAt(espèce, position)`, `sendHome()`, `placeLavaPools()`, `creatures` |
@@ -867,6 +925,9 @@ Play prend un instantané de la scène, Stop le restaure. Les plugins remettent 
 | Mon monde a disparu après le jeu à deux | Il revient en quittant la partie à deux ; si l’onglet a été fermé, l’autosave de l’éditeur garde le dernier monde édité |
 | Le bouton ✨ n’apparaît pas | Seulement en Play, et caché en mode jeu verrouillé (réglage `godInKiosk`) |
 | Mon objet créé n’est pas à l’atelier | Il lui faut une recette (`ingrédient*N + …`) ; sinon, le donner par le mode dieu ou une règle |
+| Pas de jungle ni de peuple mécha | Ils naissent avec le monde ouvert : onglet Terrain → Générer (une ancienne scène n’en a pas). L’autosave v5 est ignorée, la démo est régénérée |
+| Le Grand Squelette ne perd pas de vie | Seule la foudre le blesse : pouvoir de l’éclair (3 torches) ou sort Foudre |
+| Je n’arrive pas à m’accrocher | Sauter juste sous la branche d’un arbre de jungle (pas un arbre ordinaire), hors du mécha |
 | Rien ne se passe la nuit | Réglage `creatures` du plugin nightlife ; elles n’apparaissent pas dans la lumière (torche dans le sac !) |
 | « Trop chaud ! » au bord de la lave | Mettre l’armure en gelée (Sac → Nuit) ; elle se fabrique avec 8 gelées de slime |
 | Impossible de poser un bloc | Choisir un matériau dans le Sac (Construire) et en avoir ; reculer si le bloc toucherait le héros ; 8 blocs de haut au plus |

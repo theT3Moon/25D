@@ -96,7 +96,7 @@ ok('miner la météorite donne du métal (X)', metal1 > metal0, `${metal0} → $
 // ---------- Mécha
 await ev(`(() => { const i = m25d.engine.services.get('inventory'); i.add('metal', 8); i.add('minerai', 4); i.add('bois', 4); })()`);
 const craftOk = await ev(`(() => { const n = m25d.engine.registry.plugins.get('narrative'); return String(n.settings.recipes).includes('item mecha'); })()`);
-ok('recette du mécha', craftOk);
+ok('lot 6 : le mécha ne se fabrique plus (gagné contre le Grand Squelette)', !craftOk);
 await ev(`m25d.engine.services.get('inventory').add('mecha', 1)`); await sleep(200);
 const touchBtn = await ev(`(() => { const b = document.querySelector('.m25d-touch button[aria-label^="Monter dans le mécha"]'); return b ? !b.hidden : 'absent'; })()`);
 ok('bouton tactile « Mécha » visible quand on en a un', touchBtn === true, String(touchBtn));

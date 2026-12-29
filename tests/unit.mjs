@@ -313,8 +313,10 @@ console.log(`${n} tests OK`);
   for (const k of ['meteore', 'morceau_meteorite', 'item_metal', 'raptor', 'triceratops', 'trex', 'mecha_idle', 'mecha_walk', 'mecha_punch', 'item_mecha']) assert.ok(at4.anims[k], k);
   const NA = await import(root + '/plugins/narrative.js');
   const rec = NA.parseRecipes ? NA.parseRecipes(NA.default.settings.recipes.default) : null;
-  if (rec) assert.ok(rec.recipes.some((r) => r.result.item === 'mecha') && rec.errors.length === 0);
-  else assert.ok(NA.default.settings.recipes.default.includes('-> item mecha 1'));
+  // Lot 6 : l'armure mécha ne se fabrique plus (elle se gagne contre le Grand Squelette) ; une vieille recette est ignorée.
+  assert.ok(!rec.recipes.some((r) => r.result.item === 'mecha') && rec.errors.length === 0);
+  assert.equal(NA.parseRecipes('Mécha : metal*8 -> item mecha 1').recipes.length, 0);
+  assert.ok(rec.recipes.some((r) => r.result.item === 'eclair' && r.cost.torche === 3));
   assert.ok(KI.HOLD_TIME >= 2, 'sortie du mode jeu : appui long');
   console.log(`✓ météorites (raptors ${seen.raptor}, tricératops ${seen.triceratops}, T-rex ${seen.trex} / 2000), mécha, mode jeu`);
 }
@@ -402,7 +404,7 @@ console.log(`${n} tests OK`);
   assert.equal(AR.stepHunger(1, 9999), 0); assert.equal(AR.eat(90, 'ragout'), 100); assert.equal(AR.eat(10, 'baies'), 24);
   assert.ok(AR.canCook(AR.COOKING[0], (k) => ({ baies: 2, champignon: 1 })[k] || 0) && !AR.canCook(AR.COOKING[1], () => 1));
   // Boss
-  for (const id of AR.BOSS_IDS) { const b = AR.BOSSES[id]; assert.ok(AR.ELEMENTS[b.weak] && AR.ELEMENTS[b.element] && b.weak !== b.element && AR.parseAccessory(b.reward.accessory)); }
+  for (const id of AR.BOSS_IDS) { const b = AR.BOSSES[id]; assert.ok(AR.ELEMENTS[b.weak] && (b.onlyWeak ? b.element === null : AR.ELEMENTS[b.element]) && b.weak !== b.element && AR.parseAccessory(b.reward.accessory), id); }
   assert.equal(AR.bossPhase(30, 40), 1); assert.equal(AR.bossPhase(20, 40), 2); assert.ok(AR.specialEvery(2) < AR.specialEvery(1));
   // Recettes de l'atelier, sprites, cristaux du monde
   const NA2 = await import(root + '/plugins/narrative.js');
@@ -556,8 +558,92 @@ console.log(`${n} tests OK`);
   const at7 = SP7.generateSpriteAtlas();
   assert.equal(at7.cellCount, 128);
   for (const k of ['squelette', 'ombrelet', 'hibou_lune', 'torche', 'lampe', 'armure_gelee', 'mecha_idle', 'mecha_walk']) assert.ok(at7.anims[k] && at7.anims[k].frames.every((f) => at7.readCell(f).some((v, i) => i % 4 === 3 && v)), k);
-  // Mécha : yeux en V séparés (deux traits qui ne se touchent pas sur la visière).
-  const m = at7.readCell(75), cyan = (x, y) => { const i = (y * 16 + x) * 4; return m[i] === 0x5a && m[i + 1] === 0xf0 && m[i + 2] === 0xff; };
-  assert.ok(cyan(5, 4) && cyan(6, 5) && cyan(10, 4) && cyan(9, 5) && !cyan(7, 5) && !cyan(8, 5));
+  // Mécha (lot 6, d'après le dessin) : deux grands yeux ronds séparés à pupille cyan, sourcils en V qui ne se touchent pas.
+  const m = at7.readCell(75), px = (x, y) => { const i = (y * 16 + x) * 4; return (m[i] << 16) | (m[i + 1] << 8) | m[i + 2]; };
+  const P6 = SP7.MECHA_PALETTE;
+  assert.ok(px(5, 3) === P6.pupil && px(10, 3) === P6.pupil && px(6, 4) === P6.eye && px(9, 4) === P6.eye);
+  assert.ok(px(7, 3) !== P6.eye && px(8, 3) !== P6.eye && px(7, 3) !== P6.pupil, 'yeux séparés');
+  assert.ok(px(5, 2) === P6.brow && px(10, 2) === P6.brow && px(7, 2) !== P6.brow && px(8, 2) !== P6.brow, 'sourcils en V séparés');
   console.log('✓ lot 5 : cycle jour / nuit, éclairage, lumières, créatures de la nuit, piles de blocs, recettes, sprites (mécha aux yeux en V)');
+}
+
+// ---------------------------------------------------------------- Lot 6 : jungle, tigres, éclair, Grand Squelette, peuple mécha
+{
+  const WG = await import(root + '/src/worldgen.js');
+  const WI = await import(root + '/src/wilds.js');
+  const JU = await import(root + '/plugins/jungle.js');
+  const TH = await import(root + '/plugins/thunder.js');
+  const MPP = await import(root + '/plugins/mechapeople.js');
+  const BE6 = await import(root + '/plugins/bestiary.js');
+  const TE6 = await import(root + '/plugins/terrain.js');
+  const AR6 = await import(root + '/src/arcana.js');
+  const SP6 = await import(root + '/src/sprites.js');
+  for (const d of [JU.default, TH.default, MPP.default]) PS.validateDefinition(d);
+  // Monde : jungle et région cybernétique dans chaque monde testé ; faune et flore cohérentes.
+  for (const seed of [7, 1, 11, 42]) {
+    const r = WG.generateWorld({ w: 192, d: 192, x0: -96, z0: -96, seed, maxFlora: 2400, maxFauna: 220 });
+    assert.ok(r.stats.jungle >= 192 * 192 * 0.02, `jungle ${seed}`);
+    assert.ok(r.regions.cyber && r.regions.cyber.radius >= 9, `cyber ${seed}`);
+    const c = r.regions.cyber, L = r.layers;
+    const ci = Math.floor(c.x + 96), cj = Math.floor(c.z + 96);
+    assert.equal(L.biome[cj * 192 + ci], WG.BIOME.CYBER);
+    let cells = 0, wet = 0;
+    for (let i = 0; i < L.biome.length; i++) if (L.biome[i] === WG.BIOME.CYBER) { cells++; if (L.water[i] !== WG.WATER_NONE || L.caveGap[i]) wet++; }
+    assert.ok(cells > 200 && wet === 0, `plateau sec ${seed}`);
+    assert.ok(Math.hypot(c.x - r.spawn[0], c.z - r.spawn[1]) > 15, 'loin du départ');
+    assert.ok(!r.flora.some((f) => Math.hypot(f.x - c.x, f.z - c.z) < 4.5), 'cœur de la région libre (usine)');
+    assert.ok(r.flora.some((f) => f.kind === 'ferraille') && r.flora.some((f) => f.kind === 'arbre_jungle'));
+    for (const f of r.flora) assert.ok(BE6.FLORA_KINDS[f.kind], f.kind);
+    for (const a of r.fauna) assert.ok(BE6.SPECIES[a.species], a.species);
+  }
+  assert.equal(WG.BIOME_NAMES.length, WG.CRYSTAL_OF_BIOME.length);
+  assert.equal(TE6.surfaceLook(2, WG.BIOME.JUNGLE, 0)[0], SP6.TILES.JUNGLE_GRASS);
+  assert.equal(TE6.surfaceLook(2, WG.BIOME.CYBER, 0)[0], SP6.TILES.METAL);
+  // Tigres : embuscade, poursuite bornée.
+  const TG = BE6.SPECIES.tigre;
+  assert.ok(TG.ambush && TG.hideAnim && TG.chaseTime > 0 && TG.damage === 1 && TG.anim === 'tigre');
+  // Branches : point d'accroche, arbre suivant dans la direction voulue, vol continu.
+  const R = [1, 0, 0];
+  const hp = JU.hangPoint([0, 1, 0], 3.4, R, 1);
+  assert.ok(Math.abs(hp[1] - (1 + 3.4 * JU.BRANCH_HEIGHT)) < 1e-9 && hp[0] > 0 && hp[2] === 0);
+  assert.ok(JU.hangPoint([0, 1, 0], 3.4, R, -1)[0] < 0);
+  const near = JU.hangPoint([0, 0, 0], 3.4, R, 1, [10, 0, 0]);
+  assert.ok(Math.abs(near[0] - 3.4 * JU.BRANCH_MAX) < 1e-9, 'bornée au bout de la branche');
+  const T6 = [{ id: 1, pos: [0, 0, 0], size: 3.4 }, { id: 2, pos: [5, 0, 0], size: 3.4 }, { id: 3, pos: [-4, 0, 0], size: 3.4 }, { id: 4, pos: [0, 0, 20], size: 3.4 }, { id: 5, pos: [0, 6, 4], size: 3.4 }];
+  const from = [0, 3.4 * JU.BRANCH_HEIGHT, 0];
+  assert.equal(JU.pickNextTree(from, 1, T6, [1, 0]).id, 2);
+  assert.equal(JU.pickNextTree(from, 1, T6, [-1, 0]).id, 3);
+  assert.equal(JU.pickNextTree(from, 1, T6, [0, 1]), null, 'trop loin, trop haut');
+  const a6 = [0, 1, 0], b6 = [6, 1.5, 0];
+  assert.deepEqual(JU.swingAt(a6, b6, 0), a6);
+  assert.ok(JU.swingAt(a6, b6, 1).every((v, i) => Math.abs(v - b6[i]) < 1e-9));
+  assert.ok(JU.swingAt(a6, b6, 0.5)[1] < 1, 'creux de liane');
+  assert.ok(JU.swingDuration(8) > JU.swingDuration(2));
+  // Éclair : le boss d'abord, portée, nombre ; zigzag du ciel au sol.
+  const cands = [{ id: 1, pos: [2, 0, 0] }, { id: 2, pos: [9, 0, 0], boss: true }, { id: 3, pos: [3, 0, 0] }, { id: 4, pos: [4, 0, 0] }, { id: 5, pos: [30, 0, 0], boss: true }];
+  assert.deepEqual(WI.thunderTargets([0, 0, 0], cands).map((c) => c.id), [2, 1, 3]);
+  const bolt = WI.boltPath([0, 14, 0], [0, 0, 0], 5);
+  assert.deepEqual(bolt[0], [0, 14, 0]); assert.deepEqual(bolt[bolt.length - 1], [0, 0, 0]);
+  assert.ok(WI.WILD_RECIPES[0].includes('torche*3') && WI.THUNDER.item === 'eclair');
+  // Grand Squelette : seule la foudre, boss de la nuit, donne l'armure mécha.
+  const GS = AR6.BOSSES.grand_squelette;
+  assert.ok(GS.night && GS.onlyWeak && GS.weak === 'foudre' && GS.reward.item === 'mecha' && GS.element === null);
+  // Peuple mécha : coûts, énergie, tâches, indépendance.
+  const MP6 = WI.MECHA_PEOPLE;
+  assert.ok(WI.canBuildRobot({ ferraille: 6 }, 0).ok && !WI.canBuildRobot({ ferraille: 5 }, 0).ok && WI.canBuildRobot({ ferraille: 99 }, MP6.maxRobots).reason === 'full');
+  assert.equal(WI.stepEnergy(100, 300, false, true), 0, '5 min d’autonomie');
+  assert.ok(WI.stepEnergy(10, 1, true, true) > 10, 'indépendants : recharge à l’usine');
+  const base = { energy: 50, night: false, independent: false, builderTaken: false, stock: 0, hangars: 0, robots: 3 };
+  assert.equal(WI.robotTask({ ...base, energy: 0 }), 'dort');
+  assert.equal(WI.robotTask({ ...base, night: true }), 'veille');
+  assert.equal(WI.robotTask({ ...base, stock: MP6.hangarCost }), 'batisseur');
+  assert.equal(WI.robotTask({ ...base, stock: MP6.hangarCost, builderTaken: true }), 'ramasseur');
+  assert.equal(WI.robotTask({ ...base, independent: true, energy: 10 }), 'recharge');
+  assert.ok(!WI.independenceStatus(2, 2).ready && WI.independenceStatus(3, 2).ready && !WI.independenceStatus(3, 2, true).ready);
+  const s0 = WI.hangarSlot([0, 0, 0], 0), s1 = WI.hangarSlot([0, 0, 0], 1);
+  assert.ok(Math.hypot(s0[0] - s1[0], s0[2] - s1[2]) > 3, 'hangars espacés');
+  // Sprites du lot 6 non vides.
+  const at8 = SP6.generateSpriteAtlas();
+  for (const k of ['arbre_jungle', 'tigre', 'tigre_cache', 'grand_squelette', 'robot', 'robot_dort', 'usine', 'hangar', 'ferraille', 'borne', 'eclair']) assert.ok(at8.anims[k] && at8.anims[k].frames.every((f) => f >= 108 && f < 128 && at8.readCell(f).some((v, i) => i % 4 === 3 && v)), k);
+  console.log('✓ lot 6 : jungle et région cybernétique, tigres, branches, éclair, Grand Squelette, peuple mécha');
 }

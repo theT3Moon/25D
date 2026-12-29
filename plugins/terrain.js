@@ -22,6 +22,7 @@ const MAX_SIZE = 256;
 const TILE = {
   GRASS_TOP: 0, GRASS_SIDE: 1, DIRT: 2, STONE: 3, WATER: 8, SAND: 9, SNOW: 11,
   QUICKSAND: 16, ICE: 17, MUD: 18, SLIME: 19, FOREST_GRASS: 20, DRY_GRASS: 21, CAVE_STONE: 22, WATERFALL: 23,
+  JUNGLE_GRASS: 24, METAL: 25, METAL_SIDE: 26,
 };
 const QUICKSAND_SINK = 0.62;   // la collision du sable mouvant est enfoncée d'autant sous la surface visible
 
@@ -80,6 +81,8 @@ export function surfaceLook(h, biome, surf, seaLevel = -0.25) {
     case BIOME.TOUNDRA: return [TILE.SNOW, TILE.DIRT, TILE.STONE, 'neige'];
     case BIOME.MARAIS: return [TILE.MUD, TILE.DIRT, TILE.DIRT, 'terre'];
     case BIOME.SAVANE: return [TILE.DRY_GRASS, TILE.DIRT, TILE.DIRT, 'terre'];
+    case BIOME.JUNGLE: return [TILE.JUNGLE_GRASS, TILE.GRASS_SIDE, TILE.DIRT, 'terre'];
+    case BIOME.CYBER: return [TILE.METAL, TILE.METAL_SIDE, TILE.STONE, 'pierre'];
     default: return [TILE.GRASS_TOP, TILE.GRASS_SIDE, TILE.DIRT, 'terre'];
   }
 }
@@ -142,6 +145,7 @@ function chunkOfCell(i) {
 }
 
 function markCell(i) {
+  T.regionCache = null;
   T.dirty.add(chunkOfCell(i));
   // Une cascade dépend de l'eau des voisins : un bord de morceau touche aussi le morceau d'à côté.
   const x = i % T.w, z = Math.floor(i / T.w);
@@ -319,6 +323,7 @@ function setData(data) {
     return Ctor === Int8Array ? new Int8Array(u8.buffer, 0, n) : u8;
   };
   T.biome = rd('biome', Uint8Array) || T.biome;
+  T.regionCache = null;
   T.surf = rd('surf', Uint8Array) || T.surf;
   T.water = rd('water', Int8Array) || T.water;
   T.liquid = rd('liquid', Uint8Array) || T.liquid;
@@ -444,11 +449,12 @@ function generate({ size = 192, seed = 7, preserveScene = true, populate = true,
   allocLayers(w, d);
   T.x0 = x0; T.z0 = z0;
   Object.assign(T, res.layers);
+  T.regionCache = null;
   T.genSeed = seed;
   buildTerrain();
   const builder = T.ctx.engine.services.get('world-builder');
   if (populate && builder) builder.populate(res, { replace: true });
-  T.ctx.signals.emit('terrain:generated', { seed, size: w, stats: res.stats, spawn: res.spawn });
+  T.ctx.signals.emit('terrain:generated', { seed, size: w, stats: res.stats, spawn: res.spawn, regions: res.regions });
   T.ctx.signals.emit('terrain:edited', { cells: w * d });
   T.ctx.signals.emit('scene:changed', { terrain: true });
   return res;
@@ -770,6 +776,46 @@ export default {
         return surfaceLook(T.heights[i], T.biome[i], T.surf[i], T.waterLevel)[3];
       },
       biomeAt(x, z) { const i = cellOf(x, z); return i < 0 ? null : BIOME_NAMES[T.biome[i]]; },
+      /**
+       * Région d'un biome : centre de la plus grande tache de cellules de ce biome, rayon équivalent, hauteur du sol
+       * au centre ; null s'il n'existe pas. Relu des couches (scènes chargées, pinceau Biome compris), mis en cache
+       * jusqu'à la prochaine modification du terrain.
+       */
+      biomeRegion(name) {
+        const b = BIOME_NAMES.indexOf(name);
+        if (!has() || b < 0) return null;
+        T.regionCache = T.regionCache || new Map();
+        if (T.regionCache.has(name)) return T.regionCache.get(name);
+        const n = T.w * T.d, seen = new Uint8Array(n);
+        let best = null;
+        for (let i = 0; i < n; i++) {
+          if (seen[i] || T.biome[i] !== b) continue;
+          const comp = [i]; seen[i] = 1;
+          for (let h = 0; h < comp.length; h++) {
+            const k = comp[h], ci = k % T.w, cj = (k / T.w) | 0;
+            for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+              const ni = ci + di, nj = cj + dj;
+              if (ni < 0 || nj < 0 || ni >= T.w || nj >= T.d) continue;
+              const q = nj * T.w + ni;
+              if (!seen[q] && T.biome[q] === b) { seen[q] = 1; comp.push(q); }
+            }
+          }
+          if (!best || comp.length > best.length) best = comp;
+        }
+        let res = null;
+        if (best) {
+          let sx = 0, sz = 0;
+          for (const k of best) { const c = cellCenter(k); sx += c[0]; sz += c[1]; }
+          const x = sx / best.length, z = sz / best.length;
+          // Centre ramené sur une cellule du biome (une tache en croissant a son barycentre dehors).
+          let bk = best[0], bd = Infinity;
+          for (const k of best) { const c = cellCenter(k); const dd = (c[0] - x) ** 2 + (c[1] - z) ** 2; if (dd < bd) { bd = dd; bk = k; } }
+          const c = cellCenter(bk);
+          res = { x: c[0], z: c[1], y: T.heights[bk] * 0.5, radius: Math.sqrt(best.length / Math.PI), cells: best.length };
+        }
+        T.regionCache.set(name, res);
+        return res;
+      },
       surfaceAt(x, z) { const i = cellOf(x, z); return i < 0 ? null : SURF_NAMES[T.surf[i]]; },
       inCave(x, z, y) { return inCave(cellOf(x, z), y); },
       /**

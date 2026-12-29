@@ -15,6 +15,7 @@
 
 import { RECIPES as ARCANA_RECIPES } from '../src/arcana.js';
 import { NIGHT_RECIPES } from '../src/nightfall.js';
+import { WILD_RECIPES } from '../src/wilds.js';
 
 const LAVA_TILE = 15; // cellule LAVA de l'atlas de tuiles, repeinte au setup (lave animée en veines) et restaurée au teardown
 const TILE_IDS = {
@@ -50,9 +51,9 @@ const RECIPES_DEFAULT = [
   'Bouclier : bois*2 + minerai*1 -> item bouclier 1',
   'Baguette : bois*1 + minerai*1 + gelee*2 -> item baguette 1',
   'Bateau : bois*8 + gelee*1 -> item bateau 1',
-  'Mécha : metal*8 + minerai*4 + bois*4 -> item mecha 1',
   ...ARCANA_RECIPES,
   ...NIGHT_RECIPES,
+  ...WILD_RECIPES,
   'Plancher : bois*2 -> block PLANKS 1 0.25 1',
   'Marche : brique*2 -> block BRICK 1 0.5 1',
   'Mur : brique*4 -> block BRICK 1 1 1',
@@ -66,6 +67,9 @@ const RECIPES_DEFAULT = [
 const slug = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 /** « Nom : a*2 + b*1 -> block TILE sx sy sz » | « Nom : a*2 -> item nom qté » */
+/** Objets retirés de l'atelier. */
+export const RETIRED_ITEMS = new Set(['mecha']);
+
 export function parseRecipes(text) {
   const recipes = [];
   const errors = [];
@@ -94,6 +98,9 @@ export function parseRecipes(text) {
       const qty = parseInt(args[1] || '1', 10);
       if (!args[0] || !(qty > 0)) { errors.push(`recette ${i + 1} : objet invalide`); return; }
       result = { kind: 'item', item: args[0].toLowerCase(), qty };
+      // Objets qui ne se fabriquent plus (recette d'une ancienne sauvegarde ignorée) : l'armure mécha se gagne
+      // désormais en battant le Grand Squelette.
+      if (RETIRED_ITEMS.has(result.item)) return;
     }
     const name = m[1].trim();
     recipes.push({ id: slug(name) || `r${i}`, name, cost, result });

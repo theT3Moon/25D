@@ -1,6 +1,6 @@
 // plugins/mecha.js — Armure mécha.
 //
-// Fabriquée à l'atelier avec le métal des météorites (recette « Mécha »), elle se monte et se quitte avec N
+// Gagnée en battant le Grand Squelette, boss de la nuit (plus de recette depuis le lot 6), elle se monte et se quitte avec N
 // (bouton « Mécha » en tactile). Dans le mécha : le héros, deux fois plus grand, est vu dans le cockpit ;
 // son blindage encaisse tous les coups à la place des cœurs ; G donne un coup de poing de zone qui touche
 // toutes les créatures proches (dinosaures compris). Blindage à zéro : on est éjecté, il se recharge hors du mécha.
@@ -44,7 +44,7 @@ function renderHud() {
 
 /* --------------------------------------------------------------- Entrer / sortir */
 function canEnter(pl) {
-  if (!owned()) { banner('Il te faut un mécha : fabrique-le à l’atelier (métal ×8 des météorites).'); return false; }
+  if (!owned()) { banner('Il te faut l’armure mécha : bats le Grand Squelette la nuit, avec la foudre ⚡.', 3.5); return false; }
   const skills = svc('skills');
   if (skills && skills.dead) return false;
   if (K.cooldown > 0) { banner(`Le mécha se recharge encore ${Math.ceil(K.cooldown)} s.`); return false; }
